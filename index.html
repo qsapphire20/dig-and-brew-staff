@@ -82,9 +82,27 @@ details summary{cursor:pointer;font-weight:800;color:var(--soft);min-height:44px
   <h1>Dig &amp; Brew Staff</h1>
   <p class="sub">Schedule, pay, PLs and advances</p>
 
-  <nav class="tabs" role="tablist" aria-label="Pages"><button type="button" role="tab" id="tSched" aria-selected="true">📅 Schedule</button><button type="button" role="tab" id="tPay" aria-selected="false">💰 My Pay</button></nav>
+  <nav class="tabs" role="tablist" aria-label="Pages"><button type="button" role="tab" id="tClock" aria-selected="true">⏰ Clock</button><button type="button" role="tab" id="tSched" aria-selected="false">📅 Schedule</button><button type="button" role="tab" id="tPay" aria-selected="false">💰 My Pay</button></nav>
 
-  <section id="sched" style="display:flex;flex-direction:column;gap:12px">
+  <section id="clock" style="display:flex;flex-direction:column;gap:12px">
+    <div class="box" id="shopBox" hidden><h2>Set shop Wi-Fi</h2><p class="note" style="text-align:left">Open this while connected to the shop Wi-Fi, then tap the button.</p><button type="button" id="shopBtn">Save this internet as shop Wi-Fi</button><p class="err" id="shopMsg" aria-live="polite"></p></div>
+    <div class="box" id="clockSetup" hidden>
+      <form id="cf"><label for="ccode">First time on this phone? Enter your personal code</label><input id="ccode" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20"><button type="submit" id="cgo">Set up my phone</button><p class="err" id="cerr" aria-live="polite"></p></form>
+    </div>
+    <div class="box card" id="clockMain" hidden>
+      <div class="pic" id="cpic"></div>
+      <div class="name" id="cname"></div>
+      <div class="meta" id="cnow"></div>
+      <div class="tl" id="cstate" style="margin-top:6px">Checking…</div>
+      <div class="meta" id="cwifi"></div>
+      <button type="button" id="cbtn" style="width:100%;min-height:64px;font-size:22px;margin-top:12px" disabled>…</button>
+      <p class="err" id="cmsg" aria-live="polite" style="color:var(--mint)"></p>
+      <button type="button" class="ghost" id="cswitch" style="min-height:40px;font-size:14px">Not you? Switch person</button>
+    </div>
+    <p class="note">Clock in when you arrive and clock out when you leave. Use the shop Wi-Fi. Time is taken from the server, not your phone. Forgot to clock out? It closes by itself at night (Mir will check).</p>
+  </section>
+
+  <section id="sched" style="display:none;flex-direction:column;gap:12px">
     <p class="sub" id="schedRange"></p>
     <div class="who" id="who" role="group" aria-label="Highlight a name"></div>
     <div id="days" style="display:flex;flex-direction:column;gap:12px"></div>
@@ -201,9 +219,48 @@ function drawSched(){
     days.append(box);
   });
 }
-function tab(t){$('tSched').setAttribute('aria-selected',String(t==='s'));$('tPay').setAttribute('aria-selected',String(t==='p'));$('sched').style.display=t==='s'?'flex':'none';$('payPane').hidden=t!=='p'}
-$('tSched').onclick=()=>tab('s');$('tPay').onclick=()=>tab('p');
+function tab(t){[['tClock','c','clock'],['tSched','s','sched']].forEach(([b,k,id])=>{$(b).setAttribute('aria-selected',String(t===k));$(id).style.display=t===k?'flex':'none'});$('tPay').setAttribute('aria-selected',String(t==='p'));$('payPane').hidden=t!=='p';if(t==='c')clockRefresh()}
+$('tClock').onclick=()=>tab('c');$('tSched').onclick=()=>tab('s');$('tPay').onclick=()=>tab('p');
 drawSched();
+const ME_KEY='dnb-me',DEV_KEY='dnb-device';
+const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const lsSet=(k,v)=>{try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}};
+let devId=lsGet(DEV_KEY);if(!devId){devId='D'+Math.random().toString(36).slice(2,8).toUpperCase();lsSet(DEV_KEY,devId)}
+const devName=()=>{const ua=navigator.userAgent;return devId+' '+(/iPhone|iPad/.test(ua)?'iPhone':/Android/.test(ua)?'Android':'Other')};
+async function getIp(){try{const r=await fetch('https://api.ipify.org?format=json',{cache:'no-store'});return (await r.json()).ip||''}catch(e){return ''}}
+async function api(o){const r=await fetch(LOG_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(o)});return r.json()}
+let me=lsGet(ME_KEY),cstate='out',busy=false;
+function tick(){$('cnow').textContent=new Date().toLocaleString('en-US',{timeZone:'Asia/Manila',weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}
+async function clockRefresh(){
+  if(!me){$('clockSetup').hidden=false;$('clockMain').hidden=true;return}
+  $('clockSetup').hidden=true;$('clockMain').hidden=false;
+  $('cname').textContent=me;$('cpic').innerHTML=KTeam.svg(me);tick();
+  $('cbtn').disabled=true;$('cbtn').textContent='…';$('cstate').textContent='Checking…';$('cwifi').textContent='';
+  try{
+    const ip=await getIp();const st=await api({action:'status',who:me,ip});
+    if(!st.ok)throw new Error(st.error||'error');
+    cstate=st.state;
+    $('cstate').textContent=st.state==='in'?'🟢 Clocked in since '+st.since:(st.lastType?'⚪ Clocked out at '+(st.since||'closing'):'⚪ Not clocked in yet today');
+    $('cwifi').textContent=!st.hasShop?'📶 Shop Wi-Fi not set yet':st.onShopWifi?'📶 On shop Wi-Fi ✓':'📶 Not on shop Wi-Fi. You can still clock in, but Mir will check.';
+    $('cbtn').textContent=st.state==='in'?'Clock Out':'Clock In';$('cbtn').disabled=false;
+  }catch(e){$('cstate').textContent='No internet or server problem. Try again.';$('cbtn').textContent='Retry';$('cbtn').disabled=false;cstate='retry'}
+}
+$('cbtn').addEventListener('click',async()=>{
+  if(busy)return;if(cstate==='retry'){clockRefresh();return}
+  busy=true;$('cbtn').disabled=true;$('cmsg').textContent='Saving…';
+  try{const ip=await getIp();const type=cstate==='in'?'out':'in';const r=await api({action:'clock',who:me,type,ip,device:devName()});
+    if(r.ok){$('cmsg').textContent=(r.type==='In'?'✅ Clocked in at ':'👋 Clocked out at ')+r.time+(r.wifi?'':' (not on shop Wi-Fi)')}else{$('cmsg').textContent='⚠️ '+r.error}
+  }catch(e){$('cmsg').textContent='⚠️ Not saved. Check your internet and try again.'}
+  busy=false;clockRefresh();
+});
+$('cf').addEventListener('submit',async e=>{e.preventDefault();const code=$('ccode').value.trim().toUpperCase();if(!code){$('cerr').textContent='Please type your code.';return}
+  $('cgo').disabled=true;$('cerr').textContent='Checking…';const d=await tryOpen(code);$('cgo').disabled=false;
+  if(d){me=d.name;lsSet(ME_KEY,me);$('cerr').textContent='';$('ccode').value='';clockRefresh()}else{$('cerr').textContent='Wrong code. Try again, or ask Mir.'}});
+$('cswitch').addEventListener('click',()=>{me=null;lsSet(ME_KEY,null);$('cmsg').textContent='';clockRefresh()});
+setInterval(tick,30000);
+if(location.hash.indexOf('#setshop-')===0){const key=location.hash.slice(9);$('shopBox').hidden=false;$('shopBtn').onclick=async()=>{$('shopMsg').textContent='Saving…';try{const ip=await getIp();const r=await api({action:'setshop',key,ip});$('shopMsg').textContent=r.ok?'✅ Saved! Shop Wi-Fi = '+r.ip:'⚠️ '+r.error}catch(e){$('shopMsg').textContent='⚠️ Could not save. Try again.'}}}
+clockRefresh();
+
 $('out').addEventListener('click',()=>{$('me').hidden=true;$('login').hidden=false;$('code').value='';$('code').focus()});
 }
 </script>
