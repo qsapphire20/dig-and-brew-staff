@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Dig & Brew · Clock Kiosk</title>
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{font-family:ui-rounded,"Nunito","Segoe UI",system-ui,sans-serif;background:#fff4ea;color:#4a2a1c;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:20px;text-align:center;
+background-image:radial-gradient(#f3d9c4 2px,transparent 2px);background-size:28px 28px}
+h1{font-size:clamp(26px,5vw,44px);font-weight:900}
+.sub{font-size:clamp(16px,2.6vw,22px);font-weight:700;color:#8a5a44}
+.donut{position:relative;width:min(78vw,62vh,520px);aspect-ratio:1}
+.donut svg{width:100%;height:100%;display:block}
+.beans{display:flex;gap:10px;justify-content:center}
+.bean{width:26px;height:36px;border-radius:50%;background:#6b3e26;position:relative;transition:opacity .4s,transform .4s}
+.bean::after{content:"";position:absolute;left:50%;top:15%;bottom:15%;width:3px;margin-left:-1.5px;border-radius:3px;background:#f2c9a0;transform:rotate(12deg)}
+.bean.gone{opacity:.15;transform:scale(.8)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:700px;min-height:40px}
+.chip{padding:8px 14px;border-radius:99px;font-weight:800;font-size:16px;background:#e3f6ea;color:#2f7a4f}
+.chip.out{background:#f1e4dc;color:#8a5a44}
+.pop{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(255,244,234,.92);font-size:clamp(30px,6vw,60px);font-weight:900;opacity:0;pointer-events:none;transition:opacity .3s}
+.pop.on{opacity:1}
+.err{color:#c0392b;font-weight:800;font-size:20px}
+</style>
+</head>
+<body>
+<h1 id="hi">Hello! ☕</h1>
+<p class="sub">Scan the donut to clock in or out 🍩</p>
+<div class="donut"><svg id="qr" viewBox="0 0 400 400" aria-label="Clock-in QR code"></svg></div>
+<div class="beans" id="beans" aria-hidden="true"></div>
+<div class="chips" id="chips"></div>
+<div class="pop" id="pop"></div>
+<script src="qrcode.js"></script>
+<script>
+const LOG_URL='https://script.google.com/macros/s/AKfycbxgweFcWEW3ZxMadH9lKfbz_agra6R5znpd6sJMc64V5r9gmWrvRjCmvJUzSDXFzNY2Xw/exec';
+const APP='https://qsapphire20.github.io/dig-and-brew-staff/';
+const m=location.hash.match(/k=([0-9a-f]+)/);const SECRET=m?m[1]:'';
+const $=id=>document.getElementById(id);
+if(!SECRET){document.body.innerHTML='<p class="err">Kiosk key missing. Open the private kiosk link from Mir.</p>'}
+let keyP=SECRET&&crypto.subtle.importKey('raw',new TextEncoder().encode(SECRET),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+async function token(step){const k=await keyP;const sig=new Uint8Array(await crypto.subtle.sign('HMAC',k,new TextEncoder().encode(String(step))));return [...sig.slice(0,4)].map(b=>b.toString(16).padStart(2,'0')).join('')}
+// sprinkles (fixed so they don't jump)
+const SPR=[];let seed=7;const rnd=()=>(seed=(seed*9301+49297)%233280)/233280;
+const COL=['#ffffff','#ffd166','#7ad1b8','#ff9fb2','#a7c7ff'];
+for(let i=0;i<38;i++){const a=rnd()*Math.PI*2,r=168+rnd()*22;SPR.push({x:200+Math.cos(a)*r,y:200+Math.sin(a)*r,rot:rnd()*180,c:COL[i%5]})}
+let lastStep=-1;
+async function draw(){
+  const step=Math.floor(Date.now()/60000);
+  const left=60-Math.floor((Date.now()/1000)%60);
+  const b=$('beans');if(!b.children.length)for(let i=0;i<6;i++){const e=document.createElement('div');e.className='bean';b.appendChild(e)}
+  [...b.children].forEach((e,i)=>e.classList.toggle('gone',i>=Math.ceil(left/10)));
+  if(step===lastStep)return;lastStep=step;
+  const t=await token(step);
+  const q=qrcode(0,'H');q.addData(APP+'#t-'+t);q.make();
+  const n=q.getModuleCount(),box=250,cell=box/n,o=200-box/2;
+  let s='<circle cx="200" cy="200" r="198" fill="#c98b5a"/>'+
+    '<path d="M200 12 '+Array.from({length:24},(_,i)=>{const a=(i+.5)/24*Math.PI*2,a2=(i+1)/24*Math.PI*2,r1=i%2?188:178;return 'Q'+(200+Math.sin(a)*r1).toFixed(1)+' '+(200-Math.cos(a)*r1).toFixed(1)+' '+(200+Math.sin(a2)*186).toFixed(1)+' '+(200-Math.cos(a2)*186).toFixed(1)}).join(' ')+'Z" fill="#5a2f1b"/>';
+  SPR.forEach(p=>{s+='<rect x="'+(p.x-7).toFixed(1)+'" y="'+(p.y-2.5).toFixed(1)+'" width="14" height="5" rx="2.5" fill="'+p.c+'" transform="rotate('+p.rot.toFixed(0)+' '+p.x.toFixed(1)+' '+p.y.toFixed(1)+')"/>'});
+  s+='<rect x="'+(o-14)+'" y="'+(o-14)+'" width="'+(box+28)+'" height="'+(box+28)+'" rx="26" fill="#fff8f1"/>';
+  for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(q.isDark(r,c))s+='<rect x="'+(o+c*cell).toFixed(2)+'" y="'+(o+r*cell).toFixed(2)+'" width="'+(cell+.4).toFixed(2)+'" height="'+(cell+.4).toFixed(2)+'" rx="'+(cell*.28).toFixed(2)+'" fill="#3b1f12"/>';
+  s+='<circle cx="200" cy="200" r="27" fill="#fff8f1"/><circle cx="200" cy="200" r="22" fill="#c98b5a"/><circle cx="200" cy="200" r="18" fill="#5a2f1b"/><circle cx="200" cy="200" r="6" fill="#fff8f1"/>'+
+    '<rect x="189" y="188" width="7" height="3" rx="1.5" fill="#ffd166" transform="rotate(30 192 189)"/><rect x="204" y="206" width="7" height="3" rx="1.5" fill="#7ad1b8" transform="rotate(-20 207 207)"/><rect x="206" y="190" width="7" height="3" rx="1.5" fill="#ff9fb2"/>';
+  $('qr').innerHTML=s;
+}
+function greet(){const h=+new Date().toLocaleString('en-US',{timeZone:'Asia/Manila',hour:'numeric',hour12:false});$('hi').textContent=h<12?'Good morning! ☀️':h<18?'Good afternoon! ☕':'Good evening! 🌙'}
+let seen=null;
+async function poll(){
+  try{const r=await fetch(LOG_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({action:'today',key:SECRET})});const d=await r.json();if(!d.ok)return;
+    const st={};d.punches.forEach(x=>{st[x.who]=x});
+    $('chips').innerHTML=Object.values(st).map(x=>'<span class="chip'+(/^Out/.test(x.type)?' out':'')+'">'+(/^Out/.test(x.type)?'👋 ':'🟢 ')+x.who+' · '+x.time+'</span>').join('');
+    if(seen!==null&&d.punches.length>seen){const x=d.punches[d.punches.length-1];const p=$('pop');p.textContent=(/^Out/.test(x.type)?'Bye '+x.who+'! 👋':'Hi '+x.who+'! 🎉');p.classList.add('on');setTimeout(()=>p.classList.remove('on'),2500)}
+    seen=d.punches.length;
+  }catch(e){}
+}
+async function wake(){try{if('wakeLock' in navigator)await navigator.wakeLock.request('screen')}catch(e){}}
+if(SECRET){greet();draw();poll();wake();setInterval(draw,1000);setInterval(poll,8000);setInterval(greet,60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()})}
+</script>
+</body>
+</html>
