@@ -82,6 +82,14 @@ details summary{cursor:pointer;font-weight:800;color:var(--soft);min-height:44px
 .scanbox video{width:100%;height:100%;object-fit:cover}
 .scanframe{position:absolute;inset:18%;border:4px dashed #fff;border-radius:22px}
 @keyframes kd{0%,100%{transform:rotate(0) translateY(0)}25%{transform:rotate(-8deg) translateY(-6px)}75%{transform:rotate(8deg) translateY(-6px)}}.k-dance{animation:kd .5s ease-in-out 4}
+.stat{display:inline-block;margin:8px 0 2px;padding:5px 12px;border-radius:99px;font-weight:800;font-size:14px;background:light-dark(#fff1c9,#4a3c1a);color:light-dark(#8a5a00,#ffd98a)}
+.stat.final{background:light-dark(#e3f6ea,#1f3a2c);color:var(--mint)}
+.prog{width:100%;max-width:280px;margin:6px auto 0;text-align:center;font-size:13px;font-weight:700;color:var(--soft)}
+.bar{height:10px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:4px}.bar i{display:block;height:100%;background:var(--pink);border-radius:99px}
+.streak{margin-top:8px;padding:6px 12px;border-radius:14px;font-weight:800;font-size:14px;background:light-dark(#ffe6d6,#4a2c1c);color:light-dark(#b4501c,#ffb38a)}
+.next{margin-top:10px;width:100%;padding:10px 12px;border-radius:16px;background:light-dark(#fdeee3,#2a1c16);font-weight:700;font-size:15px}
+.next small{display:block;color:var(--soft);font-size:12px;letter-spacing:.04em;text-transform:uppercase}
+.ann{display:flex;gap:10px;align-items:flex-start;text-align:left;padding:12px 14px;border-radius:18px;background:light-dark(#fff1c9,#4a3c1a);border:2px solid light-dark(#f5d77a,#7a6a2a);font-weight:700}
 [hidden]{display:none!important}
 </style>
 <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
@@ -98,6 +106,7 @@ OneSignalDeferred.push(async function(OneSignal){await OneSignal.init({appId:"b2
 
   <nav class="tabs" role="tablist" aria-label="Pages"><button type="button" role="tab" id="tClock" aria-selected="true">⏰ Clock</button><button type="button" role="tab" id="tSched" aria-selected="false">📅 Schedule</button><button type="button" role="tab" id="tPay" aria-selected="false">💰 My Pay</button></nav>
 
+  <div class="ann" id="ann" hidden><span>📢</span><span id="annTxt"></span></div>
   <section id="clock" style="display:flex;flex-direction:column;gap:12px">
     <div class="box" id="clockSetup" hidden>
       <form id="cf"><label for="ccode">First time on this phone? Enter your personal code</label><input id="ccode" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20"><button type="submit" id="cgo">Set up my phone</button><p class="err" id="cerr" aria-live="polite"></p></form>
@@ -108,6 +117,7 @@ OneSignalDeferred.push(async function(OneSignal){await OneSignal.init({appId:"b2
       <div class="meta" id="cnow"></div>
       <div id="cbadge" class="cbadge">Checking…</div>
       <div class="meta" id="cshift"></div>
+      <div class="next" id="cnext" hidden><small>Next shift</small><span id="cnextTxt"></span></div>
       <button type="button" id="cbtn" class="bigbtn" disabled>…</button>
       <p class="err" id="cmsg" aria-live="polite"></p>
       <button type="button" class="ghost" id="bellBtn" hidden>🔔 Turn on reminders</button>
@@ -189,17 +199,25 @@ function show(d){
   const nm=document.createElement('div');nm.className='name';nm.textContent=d.name;
   const meta=document.createElement('div');meta.className='meta';meta.textContent=(d.station==='Kitchen'?'Kitchen':'Bar')+' · '+d.shifts.length+' shifts · '+d.cutoff;
   const tk=document.createElement('div');tk.className='take'+(d.take<0?' neg':'');tk.textContent=P(d.take);
-  const tl=document.createElement('div');tl.className='tl';tl.textContent='Take-home so far';
+  const fin=!!d.final;
+  const st=document.createElement('div');st.className='stat'+(fin?' final':'');st.textContent=fin?'✅ Final pay':'⏳ Cut-off still running';
+  const cm=String(d.cutoff).match(/(\d+)\D+(\d+)/),am=String(d.asof).match(/(\d+)/);
+  const tot=cm?(+cm[2]-+cm[1]+1):15,done=fin?tot:Math.max(0,Math.min(tot,cm&&am?+am[1]-+cm[1]+1:0));
+  const pg=document.createElement('div');pg.className='prog';pg.innerHTML='Day '+done+' of '+tot+' done<div class="bar"><i style="width:'+Math.round(done/tot*100)+'%"></i></div>';
+  const tl=document.createElement('div');tl.className='tl';tl.textContent=fin?'Final take-home 🎉':'Take-home so far (not final)';
+  const tl2=document.createElement('div');tl2.className='tl';tl2.style.fontWeight='600';tl2.style.fontSize='12px';tl2.textContent=fin?'This is your pay for '+d.cutoff+'.':'Updated up to '+d.asof+' · Final pay on payday';
+  let sk=0;for(const x of [...d.shifts].reverse()){if(x.tin===''||x.note)continue;if(x.tin==='none'||x.late>5)break;sk++}
+  const skEl=document.createElement('div');skEl.className='streak';skEl.textContent=sk>=2?'🔥 '+sk+' on-time shifts in a row!':sk===1?'🔥 On time last shift! Keep it going':'🔥 Start a streak: be on time next shift!';
   const rows=document.createElement('div');rows.className='rows';
   rows.append(row('Hours',String(d.hours)),row('OT hours (paid 1.5x)',String(d.ot)),row('Pay so far',P(d.pay)),row('PL',d.pl?'-'+P(d.pl):'₱0'),row('Advances & loans',d.other?'-'+P(d.other):'₱0'));
-  card.append(pic,nm,meta,tk,tl,rows);
+  card.append(pic,nm,meta,st,pg,tk,tl,tl2,skEl,rows);
   const ded=$('ded');ded.replaceChildren();
   if(!d.ded.length){const p=document.createElement('p');p.className='note';p.textContent='No deductions. Yay!';ded.append(p)}
   d.ded.forEach(x=>{const it=document.createElement('div');it.className='item';const l=document.createElement('div');const t=document.createElement('span');t.className='tag';t.textContent=x.type;l.append(t,document.createTextNode(x.what));const s=document.createElement('small');s.textContent=x.date||'This cut-off';l.append(s);const a=document.createElement('b');a.textContent='-'+P(x.amount);it.append(l,a);ded.append(it)});
   const sh=$('shifts');sh.replaceChildren();
   $('shSum').textContent='My shifts ('+d.shifts.length+')';
-  d.shifts.forEach(x=>{const it=document.createElement('div');it.className='item';const l=document.createElement('div');l.textContent=x.date;const s=document.createElement('small');s.textContent=x.station+' · '+x.role+' · '+x.start+' – '+x.end;l.append(s);if(x.note){const c=document.createElement('small');c.textContent=x.note;l.append(c)}if(x.tin){const c=document.createElement('small');if(x.tin==='none'){c.textContent='Clock-in: none in Jibble';}else{c.textContent='Clock-in: '+x.tin;if(x.late>5){const t=document.createElement('span');t.className='tag ot';t.textContent='⏰ '+x.late+' min late';c.append(' ',t)}else{const t=document.createElement('span');t.className='tag';t.textContent='on time ✓';c.append(' ',t)}}if(x.adj){c.append(' (pay starts at clock-in)')}l.append(c)}const r=document.createElement('b');r.textContent=x.hrs+' hrs';if(x.ot){const o=document.createElement('span');o.className='tag ot';o.textContent='+'+x.ot+' OT';r.prepend(o)}it.append(l,r);sh.append(it)});
-  $('asof').textContent='Updated up to '+d.asof+' (finished shifts only). Updates every morning. Clock-in times are from Jibble. Rate ₱'+d.rate+'/hr, OT (over 8 hrs in a shift) 1.5x. Final pay is on payday after the cut-off.'+(d.take<0?' Your deductions are for the whole cut-off, so this goes up as you finish more shifts.':'');
+  d.shifts.forEach(x=>{const it=document.createElement('div');it.className='item';const l=document.createElement('div');l.textContent=x.date;const s=document.createElement('small');s.textContent=x.station+' · '+x.role+' · '+x.start+' – '+x.end;l.append(s);if(x.note){const c=document.createElement('small');c.textContent=x.note;l.append(c)}if(x.tin){const c=document.createElement('small');if(x.tin==='none'){c.textContent='Clock-in: none';}else{c.textContent='Clock-in: '+x.tin;if(x.late>5){const t=document.createElement('span');t.className='tag ot';t.textContent='⏰ '+x.late+' min late';c.append(' ',t)}else{const t=document.createElement('span');t.className='tag';t.textContent='on time ✓';c.append(' ',t)}}if(x.adj){c.append(' (pay starts at clock-in)')}l.append(c)}const r=document.createElement('b');r.textContent=x.hrs+' hrs';if(x.ot){const o=document.createElement('span');o.className='tag ot';o.textContent='+'+x.ot+' OT';r.prepend(o)}it.append(l,r);sh.append(it)});
+  $('asof').textContent='Updated up to '+d.asof+' (finished shifts only). Updates every morning. Clock-in times: Jibble until Nov 28, the app from Nov 29. Rate ₱'+d.rate+'/hr, OT (over 8 hrs in a shift) 1.5x. Final pay is on payday after the cut-off.'+(d.take<0?' Your deductions are for the whole cut-off, so this goes up as you finish more shifts.':'');
   $('login').hidden=true;$('me').hidden=false;if(COLORS[d.name]){hi=d.name;drawSched()}
 }
 const LOG_URL='https://script.google.com/macros/s/AKfycbxgweFcWEW3ZxMadH9lKfbz_agra6R5znpd6sJMc64V5r9gmWrvRjCmvJUzSDXFzNY2Xw/exec';
@@ -260,7 +278,7 @@ function todayShift(){const d=new Date();const lbl=d.toLocaleDateString('en-US',
 async function clockRefresh(){
   if(!me){$('clockSetup').hidden=false;$('clockMain').hidden=true;return}
   $('clockSetup').hidden=true;$('clockMain').hidden=false;
-  $('cname').textContent='Hi '+me+'!';$('cpic').innerHTML=KTeam.svg(me);tick();$('cshift').textContent=todayShift();
+  $('cname').textContent='Hi '+me+'!';$('cpic').innerHTML=KTeam.svg(me);tick();$('cshift').textContent=todayShift();nextShift();
   $('cbtn').disabled=true;$('cbtn').textContent='…';$('cbadge').className='cbadge';$('cbadge').textContent='Checking…';
   try{const st=await api({action:'status',who:me});if(!st.ok)throw new Error(st.error);cstate=st.state;
     $('cbadge').className='cbadge'+(st.state==='in'?' in':'');
@@ -308,6 +326,17 @@ function bellRefresh(){
   b.hidden=false;
 }
 $('bellBtn').addEventListener('click',()=>osDo(async OS=>{try{await OS.Notifications.requestPermission()}catch(e){}setTimeout(bellRefresh,800)}));
+
+function nextShift(){
+  const now=new Date(),y=now.getFullYear();const todayD=new Date(now.toLocaleDateString('en-US',{timeZone:'Asia/Manila'}));
+  const tm=t=>{const m=String(t).match(/(\d+)(?::(\d+))?\s*(AM|PM)/i);return m?(m[1]%12+(/pm/i.test(m[3])?12:0))*60+(+m[2]||0):0};
+  let found=null;
+  for(const day of SCHED.days){const dt=new Date(day.date+' '+y);if(dt<=todayD)continue;const mine=day.slots.filter(x=>x.n===me).sort((a,b)=>tm(a.s)-tm(b.s));if(mine.length){found={day,s:mine[0].s,e:mine.reduce((m,x)=>tm(x.e)>tm(m)?x.e:m,mine[0].e),a:mine[0].a};break}}
+  if(!found){$('cnext').hidden=true;return}
+  $('cnext').hidden=false;$('cnextTxt').textContent=found.day.d+' '+found.day.date+' · '+found.s+' – '+found.e+' · '+(found.a==='KIT'?'Kitchen':'Bar');
+}
+async function loadAnn(){try{const r=await api({action:'announce'});if(r.ok&&r.text){$('annTxt').textContent=r.text;$('ann').hidden=false}else $('ann').hidden=true}catch(e){}}
+loadAnn();
 setInterval(tick,30000);
 clockRefresh();bellRefresh();
 
