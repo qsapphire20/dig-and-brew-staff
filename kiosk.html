@@ -27,15 +27,19 @@ h1{font-size:clamp(26px,5vw,44px);font-weight:900}
 .chip.out{background:#f1e4dc;color:#8a5a44}
 .pop{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(255,244,234,.92);font-size:clamp(30px,6vw,60px);font-weight:900;opacity:0;pointer-events:none;transition:opacity .3s}
 .pop.on{opacity:1}
+.side{display:flex;flex-direction:column;align-items:center;gap:16px}
+@media (orientation:landscape){body{flex-direction:row;gap:5vw}.donut{width:min(80vh,52vw)}.side{max-width:38vw}.chips{max-width:38vw}}
 .err{color:#c0392b;font-weight:800;font-size:20px}
 </style>
 </head>
 <body>
+<div class="donut"><svg id="qr" viewBox="0 0 400 400" aria-label="Clock-in QR code"></svg></div>
+<div class="side">
 <h1 id="hi">Hello! ☕</h1>
 <p class="sub">Scan the donut to clock in or out 🍩</p>
-<div class="donut"><svg id="qr" viewBox="0 0 400 400" aria-label="Clock-in QR code"></svg></div>
 <div class="beans" id="beans" aria-hidden="true"></div>
 <div class="chips" id="chips"></div>
+</div>
 <div class="pop" id="pop"></div>
 <script src="qrcode.js"></script>
 <script>
