@@ -56,10 +56,10 @@ const COL=['#ffffff','#ffd166','#7ad1b8','#ff9fb2','#a7c7ff'];
 for(let i=0;i<38;i++){const a=rnd()*Math.PI*2,r=168+rnd()*22;SPR.push({x:200+Math.cos(a)*r,y:200+Math.sin(a)*r,rot:rnd()*180,c:COL[i%5]})}
 let lastStep=-1;
 async function draw(){
-  const step=Math.floor(Date.now()/60000);
-  const left=60-Math.floor((Date.now()/1000)%60);
+  const step=Math.floor(Date.now()/30000);
+  const left=30-Math.floor((Date.now()/1000)%30);
   const b=$('beans');if(!b.children.length)for(let i=0;i<6;i++){const e=document.createElement('div');e.className='bean';b.appendChild(e)}
-  [...b.children].forEach((e,i)=>e.classList.toggle('gone',i>=Math.ceil(left/10)));
+  [...b.children].forEach((e,i)=>e.classList.toggle('gone',i>=Math.ceil(left/5)));
   if(step===lastStep)return;lastStep=step;
   const t=await token(step);
   const q=qrcode(0,'H');q.addData(APP+'#t-'+t);q.make();
