@@ -10,8 +10,16 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Dig &amp; Brew">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&family=Nunito:wght@400;600;700;800&display=swap">
+<link rel="preload" href="fonts/nunito-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/fredoka-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+@font-face{font-family:Fredoka;font-style:normal;font-weight:500;font-display:swap;src:url(fonts/fredoka-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:Fredoka;font-style:normal;font-weight:700;font-display:swap;src:url(fonts/fredoka-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:Nunito;font-style:normal;font-weight:400;font-display:swap;src:url(fonts/nunito-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:Nunito;font-style:normal;font-weight:600;font-display:swap;src:url(fonts/nunito-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:Nunito;font-style:normal;font-weight:700;font-display:swap;src:url(fonts/nunito-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:Nunito;font-style:normal;font-weight:800;font-display:swap;src:url(fonts/nunito-latin-800-normal.woff2) format('woff2')}
+
 /* VOICE: cute, friendly, private payslip
    IDEA: a café staff ID card you unlock with your own code
    PICTURE: the person's chibi card with take-home in big green
@@ -289,26 +297,37 @@ async function clockRefresh(){
     lsSet(ST_KEY,JSON.stringify({who:me,day:todayKey(),state:st.state,since:st.since,lastType:st.lastType,announce:st.announce||''}));
   }catch(e){if(!cached||cached.who!==me||cached.day!==todayKey()){$('cbadge').textContent='No internet. Try again.';$('cbtn').textContent='Retry';$('cbtn').disabled=false;cstate='retry'}}
 }
+let ipP=getIp();
 async function sendClock(token){
-  busy=true;$('cbtn').disabled=true;$('cmsg').style.color='var(--soft)';$('cmsg').textContent='Saving…';
-  try{const ip=await getIp();const type=cstate==='in'?'out':'in';const r=await api({action:'clock',who:me,type,token,ip,device:devName()});
-    if(r.ok){$('cmsg').style.color='var(--mint)';$('cmsg').textContent=(r.type==='In'?'🎉 Clocked in at ':'👋 Clocked out at ')+r.time;$('cpic').classList.add('k-dance');setTimeout(()=>$('cpic').classList.remove('k-dance'),2000)}
+  busy=true;$('cbtn').disabled=true;const type=cstate==='in'?'out':'in';
+  $('cmsg').style.color='var(--mint)';$('cmsg').textContent=(type==='in'?'🎉 Got it! Clocking you in…':'👋 Got it! Clocking you out…');$('cpic').classList.add('k-dance');
+  try{const ip=await Promise.race([ipP,new Promise(r=>setTimeout(()=>r(''),300))]);const r=await api({action:'clock',who:me,type,token,ip,device:devName()});
+    if(r.ok){$('cmsg').style.color='var(--mint)';$('cmsg').textContent=(r.type==='In'?'🎉 Clocked in at ':'👋 Clocked out at ')+r.time+' ✓'}
     else{$('cmsg').style.color='var(--bad)';$('cmsg').textContent='⚠️ '+r.error}
   }catch(e){$('cmsg').style.color='var(--bad)';$('cmsg').textContent='⚠️ Not saved. Check your internet and try again.'}
-  busy=false;pendingTok=null;clockRefresh();
+  setTimeout(()=>$('cpic').classList.remove('k-dance'),1500);
+  try{localStorage.removeItem(ST_KEY)}catch(e){}
+  busy=false;pendingTok=null;clockRefresh();ipP=getIp();
 }
 let stream=null,scanning=false;
+let bd=null;(async()=>{try{if('BarcodeDetector' in window&&(await BarcodeDetector.getSupportedFormats()).includes('qr_code'))bd=new BarcodeDetector({formats:['qr_code']})}catch(e){}})();
+function loadJsQR(){return window.jsQR?Promise.resolve():(window._jq||(window._jq=new Promise(r=>{const t=document.createElement('script');t.src='jsQR.js';t.onload=t.onerror=r;document.head.appendChild(t)})))}
+setTimeout(()=>{if(!bd)loadJsQR()},2500);
 async function openScanner(){
-  if(!window.jsQR){$('scanner').hidden=false;$('clockMain').hidden=true;$('scanMsg').textContent='Loading camera…';await new Promise(r=>{const t=document.createElement('script');t.src='jsQR.js';t.onload=t.onerror=r;document.head.appendChild(t)})}
+  if(!bd&&!window.jsQR){$('scanner').hidden=false;$('clockMain').hidden=true;$('scanMsg').textContent='Loading camera…';await loadJsQR()}
   $('scanner').hidden=false;$('clockMain').hidden=true;$('scanMsg').textContent='Point your camera at the donut on the tablet 🍩';
   try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});const v=$('cvid');v.srcObject=stream;await v.play();scanning=true;scanLoop()}
   catch(e){$('scanMsg').textContent='Camera blocked. Allow the camera, or use your phone camera app to scan the QR.'}
 }
 function closeScanner(){scanning=false;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$('scanner').hidden=true;$('clockMain').hidden=false}
-function scanLoop(){
+function gotCode(data){const m=/#t-([0-9a-f]{8})/.exec(data||'');if(m){closeScanner();sendClock(m[1]);return true}return false}
+let sc=null;
+async function scanLoop(){
   if(!scanning)return;const v=$('cvid');
-  if(v.readyState>=2&&window.jsQR){const c=document.createElement('canvas');const w=c.width=Math.min(640,v.videoWidth),h=c.height=Math.round(v.videoHeight*w/v.videoWidth);const x=c.getContext('2d');x.drawImage(v,0,0,w,h);const img=x.getImageData(0,0,w,h);const code=jsQR(img.data,w,h,{inversionAttempts:'dontInvert'});
-    if(code&&/#t-([0-9a-f]{8})/.test(code.data)){const t=code.data.match(/#t-([0-9a-f]{8})/)[1];closeScanner();sendClock(t);return}}
+  if(v.readyState>=2){
+    if(bd){try{const r=await bd.detect(v);for(const c of r)if(gotCode(c.rawValue))return}catch(e){bd=null;loadJsQR()}}
+    else if(window.jsQR){sc=sc||document.createElement('canvas');const w=sc.width=Math.min(640,v.videoWidth),h=sc.height=Math.round(v.videoHeight*w/v.videoWidth);const x=sc.getContext('2d',{willReadFrequently:true});x.drawImage(v,0,0,w,h);const img=x.getImageData(0,0,w,h);const code=jsQR(img.data,w,h,{inversionAttempts:'dontInvert'});if(code&&gotCode(code.data))return}
+  }
   requestAnimationFrame(scanLoop);
 }
 $('cbtn').addEventListener('click',()=>{if(busy)return;if(cstate==='retry'){clockRefresh();return}if(pendingTok){sendClock(pendingTok);return}openScanner()});
