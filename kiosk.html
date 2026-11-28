@@ -43,7 +43,7 @@ h1{font-size:clamp(26px,5vw,44px);font-weight:900}
 <div class="pop" id="pop"></div>
 <script src="qrcode.js"></script>
 <script>
-const LOG_URL='https://script.google.com/macros/s/AKfycbxgweFcWEW3ZxMadH9lKfbz_agra6R5znpd6sJMc64V5r9gmWrvRjCmvJUzSDXFzNY2Xw/exec';
+const LOG_URL='https://dnb-staff.tan-mirian20.workers.dev';
 const APP='https://qsapphire20.github.io/dig-and-brew-staff/';
 const m=location.hash.match(/k=([0-9a-f]+)/);let SECRET='';try{if(m)localStorage.setItem('dnb-kiosk',m[1]);SECRET=m?m[1]:(localStorage.getItem('dnb-kiosk')||'')}catch(e){SECRET=m?m[1]:''}
 const $=id=>document.getElementById(id);

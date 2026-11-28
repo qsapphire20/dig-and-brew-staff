@@ -224,7 +224,7 @@ function show(d){
   $('asof').textContent='Updated up to '+d.asof+' (finished shifts only). Updates every morning. Clock-in times: Jibble until Nov 28, the app from Nov 29. Rate ₱'+d.rate+'/hr, OT (over 8 hrs in a shift) 1.5x. Final pay is on payday after the cut-off.'+(d.take<0?' Your deductions are for the whole cut-off, so this goes up as you finish more shifts.':'');
   $('login').hidden=true;$('me').hidden=false;if(COLORS[d.name]){hi=d.name;drawSched()}
 }
-const LOG_URL='https://script.google.com/macros/s/AKfycbxgweFcWEW3ZxMadH9lKfbz_agra6R5znpd6sJMc64V5r9gmWrvRjCmvJUzSDXFzNY2Xw/exec';
+const LOG_URL='https://dnb-staff.tan-mirian20.workers.dev';
 function logEv(o){try{const ua=navigator.userAgent;const dev=(/iPhone|iPad/.test(ua)?'iPhone':/Android/.test(ua)?'Android':/Mac/.test(ua)?'Mac':/Windows/.test(ua)?'Windows':'Other')+(/standalone/.test(ua)||matchMedia('(display-mode: standalone)').matches?' (app)':' (browser)');fetch(LOG_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain'},body:JSON.stringify(Object.assign({device:dev},o))}).catch(()=>{})}catch(e){}}
 $('f').addEventListener('submit',async e=>{
   e.preventDefault();
