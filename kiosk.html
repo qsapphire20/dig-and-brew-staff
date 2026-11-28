@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
+<link rel="manifest" href="kiosk.webmanifest">
+<meta name="theme-color" content="#5a2f1b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Dig & Brew · Clock Kiosk</title>
 <style>
 *{box-sizing:border-box;margin:0}
@@ -37,7 +41,7 @@ h1{font-size:clamp(26px,5vw,44px);font-weight:900}
 <script>
 const LOG_URL='https://script.google.com/macros/s/AKfycbxgweFcWEW3ZxMadH9lKfbz_agra6R5znpd6sJMc64V5r9gmWrvRjCmvJUzSDXFzNY2Xw/exec';
 const APP='https://qsapphire20.github.io/dig-and-brew-staff/';
-const m=location.hash.match(/k=([0-9a-f]+)/);const SECRET=m?m[1]:'';
+const m=location.hash.match(/k=([0-9a-f]+)/);let SECRET='';try{if(m)localStorage.setItem('dnb-kiosk',m[1]);SECRET=m?m[1]:(localStorage.getItem('dnb-kiosk')||'')}catch(e){SECRET=m?m[1]:''}
 const $=id=>document.getElementById(id);
 if(!SECRET){document.body.innerHTML='<p class="err">Kiosk key missing. Open the private kiosk link from Mir.</p>'}
 let keyP=SECRET&&crypto.subtle.importKey('raw',new TextEncoder().encode(SECRET),{name:'HMAC',hash:'SHA-256'},false,['sign']);
@@ -76,6 +80,7 @@ async function poll(){
   }catch(e){}
 }
 async function wake(){try{if('wakeLock' in navigator)await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('click',()=>{const d=document.documentElement;if(!document.fullscreenElement&&d.requestFullscreen)d.requestFullscreen().catch(()=>{})});
 if(SECRET){greet();draw();poll();wake();setInterval(draw,1000);setInterval(poll,8000);setInterval(greet,60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()})}
 </script>
 </body>
