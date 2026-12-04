@@ -259,6 +259,7 @@ async function addLive(d){
     let r;try{r=await api({action:'mine',who:d.name,since})}catch(e){r=null}
     if(!r||!r.ok)r={ok:true,punches:[],lastOrders:{}};
     // Mir's approvals and shifts done away from the QR clock (e.g. Shella's pastry at Mir's house)
+    try{await Promise.race([schedReady,new Promise(r=>setTimeout(r,4000))])}catch(e){}
     let MAN={ok:[],manual:[]};try{MAN=await (await fetch('manual.json',{cache:'no-store'})).json()}catch(e){}
     const okSet=new Set((MAN.ok||[]).map(x=>x[1]+'|'+x[0]));
     (MAN.manual||[]).forEach(m=>{if(m.n!==d.name||m.day<since)return;if(r.punches.some(p=>p.day===m.day))return;r.punches.push({day:m.day,time:m.in,type:'In'},{day:m.day,time:m.out,type:'Out'})});
@@ -324,7 +325,7 @@ function drawSched(){
         const c=document.createElement('span');c.className='chip'+(x.n?'':' open');c.textContent=x.n||'Open OT';if(x.n)c.style.background=COLORS[x.n]||'#eee';
         if(hi){if(x.n===hi)c.classList.add('me');else r.classList.add('dim')}
         const cw=document.createElement('span');cw.append(c);
-        const t=document.createElement('span');t.className='t';t.textContent=x.s+' – '+x.e;
+        const t=document.createElement('span');t.className='t';t.textContent=x.s&&x.e?x.s+' – '+x.e:(x.s||x.e||'');
         r.append(role,cw,t);box.append(r);
       });
     });
@@ -339,6 +340,19 @@ const ME_KEY='dnb-me',DEV_KEY='dnb-device';
 const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 const lsSet=(k,v)=>{try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}};
 let devId=lsGet(DEV_KEY);if(!devId){devId='D'+Math.random().toString(36).slice(2,8).toUpperCase();lsSet(DEV_KEY,devId)}
+// Live schedule straight from Mir's sheet, so edits show up without a rebuild. Falls back to the built-in copy.
+const SCHED_KEY='dnb-sched';
+function useSched(o){if(!o||!Array.isArray(o.days)||!o.days.length)return false;SCHED.range=o.range||SCHED.range;SCHED.days=o.days;drawSched();return true}
+try{useSched(JSON.parse(lsGet(SCHED_KEY)||'null'))}catch(e){}
+async function loadSched(){
+  try{
+    const ac=new AbortController();const to=setTimeout(()=>ac.abort(),8000);
+    const r=await (await fetch(DED_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({action:'sched'}),signal:ac.signal})).json();clearTimeout(to);
+    if(r&&r.ok&&useSched(r))lsSet(SCHED_KEY,JSON.stringify({range:r.range,days:r.days}));
+  }catch(e){}
+}
+var schedReady=loadSched();
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')schedReady=loadSched()});
 const devName=()=>{const ua=navigator.userAgent;return devId+' '+(/iPhone|iPad/.test(ua)?'iPhone':/Android/.test(ua)?'Android':'Other')};
 async function getIp(){try{const c=new AbortController();setTimeout(()=>c.abort(),1500);const r=await fetch('https://api.ipify.org?format=json',{cache:'no-store',signal:c.signal});return (await r.json()).ip||''}catch(e){return ''}}
 async function api(o){const r=await fetch(LOG_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(o)});return r.json()}
