@@ -98,6 +98,9 @@ details summary{cursor:pointer;font-weight:800;color:var(--soft);min-height:44px
 .next{margin-top:10px;width:100%;padding:10px 12px;border-radius:16px;background:light-dark(#fdeee3,#2a1c16);font-weight:700;font-size:15px}
 .next small{display:block;color:var(--soft);font-size:12px;letter-spacing:.04em;text-transform:uppercase}
 .ann{display:flex;gap:10px;align-items:flex-start;text-align:left;padding:12px 14px;border-radius:18px;background:light-dark(#fff1c9,#4a3c1a);border:2px solid light-dark(#f5d77a,#7a6a2a);font-weight:700}
+.notifbox{margin-top:10px;padding:10px 12px;border-radius:16px;border:2px solid var(--line);text-align:center}
+.notifhead{font-weight:800;font-size:13px;margin-bottom:2px}
+.notifhelp{font-size:12px;line-height:1.35;white-space:pre-line}
 [hidden]{display:none!important}
 </style>
 <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
@@ -128,8 +131,12 @@ OneSignalDeferred.push(async function(OneSignal){await OneSignal.init({appId:"b2
       <div class="next" id="cnext" hidden><small>Next shift</small><span id="cnextTxt"></span></div>
       <button type="button" id="cbtn" class="bigbtn" disabled>…</button>
       <p class="err" id="cmsg" aria-live="polite"></p>
-      <button type="button" class="ghost" id="bellBtn" hidden>🔔 Turn on reminders</button>
-      <p class="meta" id="bellMsg"></p>
+      <div class="notifbox" id="notifBox">
+        <div class="notifhead">Notifications</div>
+        <p class="meta" id="bellMsg" aria-live="polite"></p>
+        <button type="button" class="ghost" id="bellBtn" hidden>🔔 Turn on notifications</button>
+        <p class="meta notifhelp" id="bellHelp"></p>
+      </div>
       <button type="button" class="linkbtn" id="cswitch">Not you? Switch person</button>
     </div>
     <div id="scanner" class="scanner" hidden>
@@ -403,15 +410,31 @@ $('cswitch').addEventListener('click',()=>{osDo(OS=>OS.logout().catch(()=>{}));m
 const isIOS=/iPhone|iPad/.test(navigator.userAgent),standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
 function osDo(f){if(window.dnbOS)f(window.dnbOS);else{(window.OneSignalDeferred=window.OneSignalDeferred||[]).push(f)}}
 function bellRefresh(){
-  const b=$('bellBtn'),m=$('bellMsg');m.textContent='';
-  if(!me){b.hidden=true;return}
+  const b=$('bellBtn'),m=$('bellMsg'),h=$('bellHelp'),box=$('notifBox');m.textContent='';h.textContent='';b.hidden=true;b.dataset.act='';
+  if(!me){box.hidden=true;return}
+  box.hidden=false;
   osDo(async OS=>{try{await OS.login(me.toLowerCase().replace(/[^a-z0-9]/g,''))}catch(e){}});
-  if(isIOS&&!standalone){b.hidden=true;m.textContent='🔔 Want reminders? Add this app to your Home Screen first.';return}
-  if(!('Notification' in window)){b.hidden=true;return}
-  if(Notification.permission==='granted'){b.hidden=true;m.textContent='🔔 Reminders on';return}
-  b.hidden=false;
+  if(isIOS&&!standalone){m.textContent='🔕 Not set up yet';h.textContent='On iPhone, notifications only work from the Home Screen app.\n1. Tap the Share button (square with arrow) in Safari.\n2. Tap Add to Home Screen.\n3. Open Dig & Brew from your Home Screen, then come back here and turn notifications on.';return}
+  if(!('Notification' in window)){m.textContent='🔕 Not supported on this browser';h.textContent='Open the app in Chrome (Android) or Safari (iPhone, as a Home Screen app).';return}
+  const perm=Notification.permission;
+  if(perm==='denied'){m.textContent='🚫 Blocked on this phone';h.textContent=isIOS?'Open Settings → Notifications → Dig & Brew and allow notifications. Then come back and tap below.':'Tap the lock icon next to the web address → Permissions (or Site settings) → Notifications → Allow. Or open Android Settings → Apps → Dig & Brew → Notifications → Allow. Then tap below.';b.hidden=false;b.textContent='Check again';b.dataset.act='recheck';return}
+  osDo(OS=>{
+    let on=false;try{on=!!OS.User.PushSubscription.optedIn}catch(e){}
+    if(perm==='granted'&&on){m.textContent='🔔 Notifications are ON';b.hidden=false;b.textContent='🔕 Turn off notifications';b.dataset.act='off';h.textContent='You get shift reminders and new schedule alerts.'}
+    else if(perm==='granted'){m.textContent='🔕 Notifications are OFF';b.hidden=false;b.textContent='🔔 Turn on notifications';b.dataset.act='on'}
+    else{m.textContent='🔕 Notifications are OFF';b.hidden=false;b.textContent='🔔 Turn on notifications';b.dataset.act='ask';h.textContent='Tap the button, then tap Allow when your phone asks.'}
+  });
 }
-$('bellBtn').addEventListener('click',()=>osDo(async OS=>{try{await OS.Notifications.requestPermission()}catch(e){}setTimeout(bellRefresh,800)}));
+$('bellBtn').addEventListener('click',()=>osDo(async OS=>{
+  const a=$('bellBtn').dataset.act;
+  try{
+    if(a==='off'){await OS.User.PushSubscription.optOut()}
+    else if(a==='on'){await OS.User.PushSubscription.optIn()}
+    else if(a==='ask'){await OS.Notifications.requestPermission();try{await OS.User.PushSubscription.optIn()}catch(e){}}
+  }catch(e){}
+  setTimeout(bellRefresh,800);
+}));
+osDo(OS=>{try{OS.User.PushSubscription.addEventListener('change',()=>setTimeout(bellRefresh,300))}catch(e){}});
 
 function nextShift(){
   const now=new Date(),y=now.getFullYear();const todayD=new Date(now.toLocaleDateString('en-US',{timeZone:'Asia/Manila'}));
