@@ -115,6 +115,12 @@ OneSignalDeferred.push(async function(OneSignal){await OneSignal.init({appId:"b2
   <h1>Dig &amp; Brew Staff</h1>
   <p class="sub">Schedule, pay, PLs and advances</p>
 
+  <div class="notifbox" id="notifBox">
+        <div class="notifhead">Notifications</div>
+        <p class="meta" id="bellMsg" aria-live="polite"></p>
+        <button type="button" class="ghost" id="bellBtn" hidden>🔔 Turn on notifications</button>
+        <p class="meta notifhelp" id="bellHelp"></p>
+      </div>
   <nav class="tabs" role="tablist" aria-label="Pages"><button type="button" role="tab" id="tClock" aria-selected="true">⏰ Clock</button><button type="button" role="tab" id="tSched" aria-selected="false">📅 Schedule</button><button type="button" role="tab" id="tPay" aria-selected="false">💰 My Pay</button></nav>
 
   <div class="ann" id="ann" hidden><span>📢</span><span id="annTxt"></span></div>
@@ -131,12 +137,6 @@ OneSignalDeferred.push(async function(OneSignal){await OneSignal.init({appId:"b2
       <div class="next" id="cnext" hidden><small>Next shift</small><span id="cnextTxt"></span></div>
       <button type="button" id="cbtn" class="bigbtn" disabled>…</button>
       <p class="err" id="cmsg" aria-live="polite"></p>
-      <div class="notifbox" id="notifBox">
-        <div class="notifhead">Notifications</div>
-        <p class="meta" id="bellMsg" aria-live="polite"></p>
-        <button type="button" class="ghost" id="bellBtn" hidden>🔔 Turn on notifications</button>
-        <p class="meta notifhelp" id="bellHelp"></p>
-      </div>
       <button type="button" class="linkbtn" id="cswitch">Not you? Switch person</button>
     </div>
     <div id="scanner" class="scanner" hidden>
@@ -229,6 +229,7 @@ function show(d){
   $('shSum').textContent='My shifts ('+d.shifts.length+')';
   [...d.shifts].reverse().forEach(x=>{const it=document.createElement('div');it.className='item';const l=document.createElement('div');l.textContent=x.date;const s=document.createElement('small');s.textContent=x.station+' · '+x.start+' – '+x.end;l.append(s);if(x.tin||x.tout){const c=document.createElement('small');c.textContent=(x.tin==='none'?'No clock-in':x.tin?'In '+x.tin:'')+(x.tout?(x.tin?' · ':'')+'Out '+x.tout:'');if(x.tin&&x.tin!=='none'&&x.late!=null){const t=document.createElement('span');if(x.late>5){t.className='tag ot';t.textContent=x.late+' min late'}else{t.className='tag';t.textContent='on time ✓'}c.append(' ',t)}l.append(c)}const r=document.createElement('b');r.textContent=x.hrs+' hrs';if(x.ot){const o=document.createElement('span');o.className='tag ot';o.textContent='+'+x.ot+' OT';r.prepend(o)}it.append(l,r);sh.append(it)});
   $('asof').textContent='Updated up to '+d.asof+(d.liveCount?' + '+d.liveCount+' live shift'+(d.liveCount>1?'s':'')+' from the QR clock':'')+' (finished shifts only). Updates every morning. Clock-in times: Jibble until Nov 28, the app from Nov 29. Rate ₱'+d.rate+'/hr, OT (over 8 hrs in a shift) 1.5x. Final pay is on payday after the cut-off.'+(d.take<0?' Your deductions are for the whole cut-off, so this goes up as you finish more shifts.':'');
+  window.dnbWho=d.name;if(window.dnbBell)window.dnbBell();
   $('login').hidden=true;$('me').hidden=false;if(COLORS[d.name]){hi=d.name;drawSched()}
 }
 const LOG_URL='https://dnb-staff.tan-mirian20.workers.dev';
@@ -409,11 +410,12 @@ $('cswitch').addEventListener('click',()=>{osDo(OS=>OS.logout().catch(()=>{}));m
 
 const isIOS=/iPhone|iPad/.test(navigator.userAgent),standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
 function osDo(f){if(window.dnbOS)f(window.dnbOS);else{(window.OneSignalDeferred=window.OneSignalDeferred||[]).push(f)}}
+function bellWho(){return me||window.dnbWho||null}
 function bellRefresh(){
   const b=$('bellBtn'),m=$('bellMsg'),h=$('bellHelp'),box=$('notifBox');m.textContent='';h.textContent='';b.hidden=true;b.dataset.act='';
-  if(!me){box.hidden=true;return}
-  box.hidden=false;
-  osDo(async OS=>{try{await OS.login(me.toLowerCase().replace(/[^a-z0-9]/g,''))}catch(e){}});
+  const who=bellWho();box.hidden=false;
+  if(!who){m.textContent='🔕 Who are you?';h.textContent='Open the Clock tab or My Pay and enter your code first. Then you can turn notifications on here.';return}
+  osDo(async OS=>{try{await OS.login(who.toLowerCase().replace(/[^a-z0-9]/g,''))}catch(e){}});
   if(isIOS&&!standalone){m.textContent='🔕 Not set up yet';h.textContent='On iPhone, notifications only work from the Home Screen app.\n1. Tap the Share button (square with arrow) in Safari.\n2. Tap Add to Home Screen.\n3. Open Dig & Brew from your Home Screen, then come back here and turn notifications on.';return}
   if(!('Notification' in window)){m.textContent='🔕 Not supported on this browser';h.textContent='Open the app in Chrome (Android) or Safari (iPhone, as a Home Screen app).';return}
   const perm=Notification.permission;
@@ -435,6 +437,7 @@ $('bellBtn').addEventListener('click',()=>osDo(async OS=>{
   setTimeout(bellRefresh,800);
 }));
 osDo(OS=>{try{OS.User.PushSubscription.addEventListener('change',()=>setTimeout(bellRefresh,300))}catch(e){}});
+window.dnbBell=bellRefresh;
 
 function nextShift(){
   const now=new Date(),y=now.getFullYear();const todayD=new Date(now.toLocaleDateString('en-US',{timeZone:'Asia/Manila'}));
