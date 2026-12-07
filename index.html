@@ -286,7 +286,7 @@ async function addLive(d){
         const dow=new Date(day+'T00:00:00Z').getUTCDay(),close=(dow===0?21:22)*60,lo=tm((r.lastOrders||{})[day]?(function(h){const[H,M]=h.split(':').map(Number);return ((H%12)||12)+':'+String(M).padStart(2,'0')+(H>=12?' PM':' AM')})(r.lastOrders[day]):'');
         if(i===slots.length-1&&e0>=close&&lo!=null&&lo>=close-60&&lastOut!=null){end=Math.max(e0,Math.min(lastOut,close+60));if(end>e0){const H=Math.floor(end/60),M=end%60;endLbl=((H%12)||12)+':'+String(M).padStart(2,'0')+(H>=12?' PM':' AM');note='Late order at '+r.lastOrders[day].replace(/^(\d+):(\d+)$/,(a,h,m)=>((h%12)||12)+':'+m+(h>=12?' PM':' AM'))+', so paid until '+endLbl+' ✓'}}
         const hrs=Math.round(Math.max(0,end-start)/60*100)/100;
-        add.push({date:label,station:x.a==='KIT'?'Kitchen':'Bar',role:x.r,start:x.s,end:endLbl,hrs,ot:Math.round(Math.max(0,hrs-8)*100)/100,tin:i===0?ins[0].time.replace(/^0/,''):'',tout:i===slots.length-1&&last.time?last.time.replace(/^0/,''):'',late:i===0?late:null,adj,note,live:true});
+        add.push({date:label,station:x.a==='KIT'?'Kitchen':'Bar',role:x.r,start:x.s,end:endLbl,hrs,ot:/^OT/i.test(x.r||'')?hrs:Math.round(Math.max(0,hrs-8)*100)/100,tin:i===0?ins[0].time.replace(/^0/,''):'',tout:i===slots.length-1&&last.time?last.time.replace(/^0/,''):'',late:i===0?late:null,adj,note,live:true});
       });
     });
     if(!add.length)return;
