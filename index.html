@@ -511,7 +511,7 @@ const GQ_KEY='dnb-gq',GD_KEY='dnb-gdone';
 let gWho=null,gBusy=false;
 const gLoad=k=>{try{return JSON.parse(lsGet(k)||'[]')}catch(e){return[]}};
 const gSave=(k,a)=>{try{localStorage.setItem(k,JSON.stringify(a))}catch(e){if(k===GQ_KEY&&a.length>1){a.shift();gSave(k,a)}}};
-const BARISTAS=['Bins','Jearon','Bam','Lean'];
+const BARISTAS=['Bins','Jearon','Bam','Lean','Mir'];
 function gAllowed(){return BARISTAS.includes(me)}
 function gAccess(){const ok=gAllowed();$('tGcash').hidden=!ok;if(!ok&&$('gcash').style.display!=='none')tab('c')}
 function gName(){return gAllowed()?me:null}

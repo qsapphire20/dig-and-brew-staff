@@ -44,7 +44,7 @@ function remitSheet_() {
 function gcash_(d) {
   var who = String(d.who || '').trim().slice(0, 30);
   if (!who) return { ok: false, error: 'Tap your name first.' };
-  var BARISTAS = ['Bins', 'Jearon', 'Bam', 'Lean'];
+  var BARISTAS = ['Bins', 'Jearon', 'Bam', 'Lean', 'Mir'];
   if (BARISTAS.indexOf(who) < 0) return { ok: false, error: 'Baristas only.' };
   var kind = d.kind === 'remit' ? 'remit' : 'gcash';
   var img = String(d.img || '');
