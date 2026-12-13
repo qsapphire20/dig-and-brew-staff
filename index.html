@@ -179,8 +179,8 @@ OneSignalDeferred.push(async function(OneSignal){await OneSignal.init({appId:"b2
     </div>
     <div class="box card" id="remitBox">
       <h2 style="margin:0">🧾 End of shift</h2>
-      <div class="meta">Closer: upload the Loyverse shift report screenshot (the total sales you remit)</div>
-      <input id="ramt" class="gamt" inputmode="decimal" autocomplete="off" placeholder="₱ Total to remit (optional)" aria-label="Total to remit, optional">
+      <div class="meta">Closer: take a photo of your counted sales report (the one that goes in the envelope) and type the total</div>
+      <input id="ramt" class="gamt" inputmode="decimal" autocomplete="off" placeholder="₱ Total you counted (cash + GCash + pay-later)" aria-label="Total you counted">
       <div class="gbtns">
         <button type="button" class="bigbtn" id="rcam">📷 Take photo</button>
         <button type="button" class="ghost" id="rpick">🖼️ Pick screenshot</button>
@@ -549,6 +549,7 @@ async function gFlush(){
 async function gPicked(files,kind){
   kind=kind||'gcash';const who=gName();if(!who){$('gmsg').style.color='var(--bad)';$('gmsg').textContent='Baristas only. Set up your phone on the Clock tab first.';return}
   const amt=String($(kind==='remit'?'ramt':'gamt').value||'').replace(/[^0-9.]/g,'');
+  if(kind==='remit'&&!amt){$('gmsg').style.color='var(--bad)';$('gmsg').textContent='⚠️ Type the total you counted first, then take the photo.';return}
   $('gmsg').style.color='var(--soft)';$('gmsg').textContent='Getting photo ready…';
   const q=gLoad(GQ_KEY);
   for(const f of files){try{const img=await gShrink(f,1600,0.72),th=await gShrink(f,120,0.6);q.push({uid:devId+'-'+Date.now()+'-'+Math.random().toString(36).slice(2,6),who,kind,amt:files.length===1?amt:'',img:img.split(',')[1],th,t:new Date().toISOString()})}catch(e){$('gmsg').style.color='var(--bad)';$('gmsg').textContent='⚠️ That file is not a photo.'}}
