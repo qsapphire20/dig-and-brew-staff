@@ -176,6 +176,7 @@ OneSignalDeferred.push(async function(OneSignal){await OneSignal.init({appId:"b2
       <input type="file" id="gfcam" accept="image/*" capture="environment" hidden>
       <input type="file" id="gfpick" accept="image/*" multiple hidden>
       <p class="err" id="gmsg" aria-live="polite"></p>
+      <div class="next" id="gtoday" hidden></div>
     </div>
     <div class="box" id="gbox" hidden><h2>Today on this phone</h2><div class="list" id="glist"></div></div>
     <p class="note">Every GCash payment: snap the customer's GCash receipt, done. It saves to Mir's Drive. No internet? It keeps the photo and sends it later.</p>
@@ -413,7 +414,7 @@ async function sendClock(token){
   busy=true;$('cbtn').disabled=true;const type=cstate==='in'?'out':'in';
   $('cmsg').style.color='var(--mint)';$('cmsg').textContent=(type==='in'?'🎉 Got it! Clocking you in…':'👋 Got it! Clocking you out…');$('cpic').classList.add('k-dance');
   try{const ip=await Promise.race([ipP,new Promise(r=>setTimeout(()=>r(''),300))]);const r=await api({action:'clock',who:me,type,token,ip,device:devName()});
-    if(r.ok){$('cmsg').style.color='var(--mint)';$('cmsg').textContent=(r.type==='In'?'🎉 Clocked in at ':'👋 Clocked out at ')+r.time+' ✓'}
+    if(r.ok){$('cmsg').style.color='var(--mint)';$('cmsg').textContent=(r.type==='In'?'🎉 Clocked in at ':'👋 Clocked out at ')+r.time+' ✓';if(r.type!=='In')fetch(DED_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({action:'gcashToday'})}).then(x=>x.json()).then(g=>{if(g.ok&&g.pos>g.photos){$('cmsg').textContent+=' · 👀 '+(g.pos-g.photos)+' GCash photo(s) missing today. Tap 💸 GCash.'}}).catch(()=>{})}
     else{$('cmsg').style.color='var(--bad)';$('cmsg').textContent='⚠️ '+r.error}
   }catch(e){$('cmsg').style.color='var(--bad)';$('cmsg').textContent='⚠️ Not saved. Check your internet and try again.'}
   setTimeout(()=>$('cpic').classList.remove('k-dance'),1500);
@@ -504,8 +505,9 @@ function gRefresh(){
   $('gwho').textContent=n?'Uploading as '+n+(me?'':' (tap to change)'):'Who are you? Tap your name 👇';
   const box=$('gnames');box.hidden=!!me;
   if(!me&&!box.childElementCount){Object.keys(COLORS).forEach(k=>{const b=document.createElement('button');b.type='button';b.textContent=k;b.style.background=COLORS[k];b.onclick=()=>{gWho=k;[...box.children].forEach(c=>c.setAttribute('aria-pressed',String(c===b)));gRefresh()};box.append(b)})}
-  gDraw();gFlush();
+  gDraw();gFlush();gToday();
 }
+async function gToday(){try{const r=await (await fetch(DED_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({action:'gcashToday'})})).json();if(!r.ok)return;const el=$('gtoday');el.hidden=false;const miss=r.pos-r.photos;el.innerHTML='';const sm=document.createElement('small');sm.textContent='Today at the shop';const t=document.createElement('span');t.textContent='Loyverse GCash sales: '+r.pos+' · Photos: '+r.photos+(miss>0?' 👀 '+miss+' photo'+(miss>1?'s':'')+' missing!':' ✅');el.append(sm,t);window.gMiss=miss}catch(e){}}
 function gDraw(){
   const today=todayKey(),done=gLoad(GD_KEY).filter(x=>x.day===today),q=gLoad(GQ_KEY);
   const list=$('glist');list.replaceChildren();
