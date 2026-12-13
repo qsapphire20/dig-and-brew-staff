@@ -129,7 +129,7 @@ OneSignalDeferred.push(async function(OneSignal){await OneSignal.init({appId:"b2
         <button type="button" class="ghost" id="bellBtn" hidden>🔔 Turn on notifications</button>
         <p class="meta notifhelp" id="bellHelp"></p>
       </div>
-  <nav class="tabs" role="tablist" aria-label="Pages"><button type="button" role="tab" id="tClock" aria-selected="true">⏰ Clock</button><button type="button" role="tab" id="tSched" aria-selected="false">📅 Schedule</button><button type="button" role="tab" id="tPay" aria-selected="false">💰 My Pay</button><button type="button" role="tab" id="tGcash" aria-selected="false">💸 GCash</button></nav>
+  <nav class="tabs" role="tablist" aria-label="Pages"><button type="button" role="tab" id="tClock" aria-selected="true">⏰ Clock</button><button type="button" role="tab" id="tSched" aria-selected="false">📅 Schedule</button><button type="button" role="tab" id="tPay" aria-selected="false">💰 My Pay</button><button type="button" role="tab" id="tGcash" aria-selected="false" hidden>💸 GCash</button></nav>
 
   <div class="ann" id="ann" hidden><span>📢</span><span id="annTxt"></span></div>
   <section id="clock" style="display:flex;flex-direction:column;gap:12px">
@@ -175,10 +175,22 @@ OneSignalDeferred.push(async function(OneSignal){await OneSignal.init({appId:"b2
       </div>
       <input type="file" id="gfcam" accept="image/*" capture="environment" hidden>
       <input type="file" id="gfpick" accept="image/*" multiple hidden>
-      <p class="err" id="gmsg" aria-live="polite"></p>
+      <div class="next" id="gtoday" hidden></div>
     </div>
+    <div class="box card" id="remitBox">
+      <h2 style="margin:0">🧾 End of shift</h2>
+      <div class="meta">Closer: take a photo of your counted sales report (the one that goes in the envelope) and type the total</div>
+      <input id="ramt" class="gamt" inputmode="decimal" autocomplete="off" placeholder="₱ Total you counted (cash + GCash + pay-later)" aria-label="Total you counted">
+      <div class="gbtns">
+        <button type="button" class="bigbtn" id="rcam">📷 Take photo</button>
+        <button type="button" class="ghost" id="rpick">🖼️ Pick screenshot</button>
+      </div>
+      <input type="file" id="rfcam" accept="image/*" capture="environment" hidden>
+      <input type="file" id="rfpick" accept="image/*" hidden>
+    </div>
+    <p class="err" id="gmsg" aria-live="polite"></p>
     <div class="box" id="gbox" hidden><h2>Today on this phone</h2><div class="list" id="glist"></div></div>
-    <p class="note">Every GCash payment: snap the customer's GCash receipt, done. It saves to Mir's Drive. No internet? It keeps the photo and sends it later.</p>
+    <p class="note">Baristas only (Bins, Jearon, Bam, Lean). GCash: snap the customer's receipt after every GCash payment. End of shift: the closer uploads the sales report. No internet? It sends later.</p>
   </section>
 
   <div id="payPane" hidden style="display:contents">
@@ -359,7 +371,7 @@ function drawSched(){
     days.append(box);
   });
 }
-function tab(t){[['tClock','c','clock'],['tSched','s','sched']].forEach(([b,k,id])=>{$(b).setAttribute('aria-selected',String(t===k));$(id).style.display=t===k?'flex':'none'});$('tPay').setAttribute('aria-selected',String(t==='p'));$('payPane').hidden=t!=='p';$('tGcash').setAttribute('aria-selected',String(t==='g'));$('gcash').style.display=t==='g'?'flex':'none';if(t==='c')clockRefresh();if(t==='g'&&window.gRefresh)gRefresh()}
+function tab(t){if(t==='g'&&!(typeof gAllowed==='function'&&gAllowed()))t='c';[['tClock','c','clock'],['tSched','s','sched']].forEach(([b,k,id])=>{$(b).setAttribute('aria-selected',String(t===k));$(id).style.display=t===k?'flex':'none'});$('tPay').setAttribute('aria-selected',String(t==='p'));$('payPane').hidden=t!=='p';$('tGcash').setAttribute('aria-selected',String(t==='g'));$('gcash').style.display=t==='g'?'flex':'none';if(t==='c')clockRefresh();if(t==='g'&&window.gRefresh)gRefresh()}
 $('tClock').onclick=()=>tab('c');$('tSched').onclick=()=>tab('s');$('tPay').onclick=()=>tab('p');$('tGcash').onclick=()=>tab('g');
 drawSched();
 const ME_KEY='dnb-me',DEV_KEY='dnb-device';
@@ -397,6 +409,7 @@ function paintStatus(st){cstate=st.state;
   $('cbtn').textContent=(pendingTok?'✅ ':'📷 Scan to ')+(st.state==='in'?'clock out':'clock in');$('cbtn').disabled=false}
 function showAnn(t){if(t){$('annTxt').textContent=t;$('ann').hidden=false}else $('ann').hidden=true}
 async function clockRefresh(){
+  if(window.gAccess)gAccess();
   if(!me){$('clockSetup').hidden=false;$('clockMain').hidden=true;loadAnn();return}
   $('clockSetup').hidden=true;$('clockMain').hidden=false;
   $('cname').textContent='Hi '+me+'!';$('cpic').innerHTML=KTeam.svg(me);tick();$('cshift').textContent=todayShift();nextShift();
@@ -413,7 +426,7 @@ async function sendClock(token){
   busy=true;$('cbtn').disabled=true;const type=cstate==='in'?'out':'in';
   $('cmsg').style.color='var(--mint)';$('cmsg').textContent=(type==='in'?'🎉 Got it! Clocking you in…':'👋 Got it! Clocking you out…');$('cpic').classList.add('k-dance');
   try{const ip=await Promise.race([ipP,new Promise(r=>setTimeout(()=>r(''),300))]);const r=await api({action:'clock',who:me,type,token,ip,device:devName()});
-    if(r.ok){$('cmsg').style.color='var(--mint)';$('cmsg').textContent=(r.type==='In'?'🎉 Clocked in at ':'👋 Clocked out at ')+r.time+' ✓'}
+    if(r.ok){$('cmsg').style.color='var(--mint)';$('cmsg').textContent=(r.type==='In'?'🎉 Clocked in at ':'👋 Clocked out at ')+r.time+' ✓';if(r.type!=='In')fetch(DED_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({action:'gcashToday'})}).then(x=>x.json()).then(g=>{if(g.ok&&g.pos>g.photos){$('cmsg').textContent+=' · 👀 '+(g.pos-g.photos)+' GCash photo(s) missing today. Tap 💸 GCash.'}}).catch(()=>{})}
     else{$('cmsg').style.color='var(--bad)';$('cmsg').textContent='⚠️ '+r.error}
   }catch(e){$('cmsg').style.color='var(--bad)';$('cmsg').textContent='⚠️ Not saved. Check your internet and try again.'}
   setTimeout(()=>$('cpic').classList.remove('k-dance'),1500);
@@ -498,24 +511,26 @@ const GQ_KEY='dnb-gq',GD_KEY='dnb-gdone';
 let gWho=null,gBusy=false;
 const gLoad=k=>{try{return JSON.parse(lsGet(k)||'[]')}catch(e){return[]}};
 const gSave=(k,a)=>{try{localStorage.setItem(k,JSON.stringify(a))}catch(e){if(k===GQ_KEY&&a.length>1){a.shift();gSave(k,a)}}};
-function gName(){return me||gWho}
+const BARISTAS=['Bins','Jearon','Bam','Lean','Mir'];
+function gAllowed(){return BARISTAS.includes(me)}
+function gAccess(){const ok=gAllowed();$('tGcash').hidden=!ok;if(!ok&&$('gcash').style.display!=='none')tab('c')}
+function gName(){return gAllowed()?me:null}
 function gRefresh(){
   const n=gName();
-  $('gwho').textContent=n?'Uploading as '+n+(me?'':' (tap to change)'):'Who are you? Tap your name 👇';
-  const box=$('gnames');box.hidden=!!me;
-  if(!me&&!box.childElementCount){Object.keys(COLORS).forEach(k=>{const b=document.createElement('button');b.type='button';b.textContent=k;b.style.background=COLORS[k];b.onclick=()=>{gWho=k;[...box.children].forEach(c=>c.setAttribute('aria-pressed',String(c===b)));gRefresh()};box.append(b)})}
-  gDraw();gFlush();
+  $('gwho').textContent=n?'Uploading as '+n:'Baristas only. Set up your phone on the Clock tab first.';
+  gDraw();gFlush();gToday();
 }
+async function gToday(){try{const r=await (await fetch(DED_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({action:'gcashToday'})})).json();if(!r.ok)return;const el=$('gtoday');el.hidden=false;const miss=r.pos-r.photos;el.innerHTML='';const sm=document.createElement('small');sm.textContent='Today at the shop';const t=document.createElement('span');t.textContent='Loyverse GCash sales: '+r.pos+' · Photos: '+r.photos+(miss>0?' 👀 '+miss+' photo'+(miss>1?'s':'')+' missing!':' ✅');el.append(sm,t);window.gMiss=miss}catch(e){}}
 function gDraw(){
   const today=todayKey(),done=gLoad(GD_KEY).filter(x=>x.day===today),q=gLoad(GQ_KEY);
   const list=$('glist');list.replaceChildren();
-  [...q.map(x=>Object.assign({wait:1},x)),...done.slice().reverse()].forEach(x=>{const it=document.createElement('div');it.className='gitem';const im=document.createElement('img');im.alt='';if(x.th)im.src=x.th;const t=document.createElement('span');t.textContent=(x.who||'')+(x.amt?' · ₱'+x.amt:'');const s=document.createElement('b');s.className=x.wait?'bad':'ok';s.textContent=x.wait?'⏳ Waiting':'✅ '+(x.time||'Sent');it.append(im,t,s);list.append(it)});
+  [...q.map(x=>Object.assign({wait:1},x)),...done.slice().reverse()].forEach(x=>{const it=document.createElement('div');it.className='gitem';const im=document.createElement('img');im.alt='';if(x.th)im.src=x.th;const t=document.createElement('span');t.textContent=(x.kind==='remit'?'🧾 ':'')+(x.who||'')+(x.amt?' · ₱'+x.amt:'');const s=document.createElement('b');s.className=x.wait?'bad':'ok';s.textContent=x.wait?'⏳ Waiting':'✅ '+(x.time||'Sent');it.append(im,t,s);list.append(it)});
   $('gbox').hidden=!list.childElementCount;
 }
 function gShrink(file,max,q){return new Promise((res,rej)=>{const url=URL.createObjectURL(file);const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight));const c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(url);res(c.toDataURL('image/jpeg',q))};im.onerror=()=>{URL.revokeObjectURL(url);rej(new Error('bad image'))};im.src=url})}
 async function gSend(x){
   const ac=new AbortController(),to=setTimeout(()=>ac.abort(),45000);
-  try{const r=await (await fetch(DED_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({action:'gcash',who:x.who,amt:x.amt,uid:x.uid,img:x.img,device:devName(),taken:x.t}),signal:ac.signal})).json();clearTimeout(to);return r}
+  try{const r=await (await fetch(DED_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({action:'gcash',kind:x.kind||'gcash',who:x.who,amt:x.amt,uid:x.uid,img:x.img,device:devName(),taken:x.t}),signal:ac.signal})).json();clearTimeout(to);return r}
   catch(e){clearTimeout(to);return{ok:false,net:true}}
 }
 async function gFlush(){
@@ -525,23 +540,26 @@ async function gFlush(){
       const r=await gSend(x);
       if(!r.ok&&r.net){$('gmsg').style.color='var(--bad)';$('gmsg').textContent='⚠️ No internet. Saved here, will send later.';break}
       q=gLoad(GQ_KEY).filter(y=>y.uid!==x.uid);gSave(GQ_KEY,q);
-      if(r.ok){const d=gLoad(GD_KEY).filter(y=>y.day===todayKey());d.push({day:todayKey(),who:x.who,amt:x.amt,th:x.th,time:r.time||''});gSave(GD_KEY,d.slice(-40));$('gmsg').style.color='var(--mint)';$('gmsg').textContent='✅ Sent! Salamat 💸'}
+      if(r.ok){const d=gLoad(GD_KEY).filter(y=>y.day===todayKey());d.push({day:todayKey(),who:x.who,amt:x.amt,th:x.th,kind:x.kind||'gcash',time:r.time||''});gSave(GD_KEY,d.slice(-40));$('gmsg').style.color='var(--mint)';$('gmsg').textContent='✅ Sent! Salamat 💸'}
       else{$('gmsg').style.color='var(--bad)';$('gmsg').textContent='⚠️ '+(r.error||'Not saved. Try again.')}
       gDraw();
     }
   }finally{gBusy=false}
 }
-async function gPicked(files){
-  const who=gName();if(!who){$('gmsg').style.color='var(--bad)';$('gmsg').textContent='Tap your name first 👆';return}
-  const amt=String($('gamt').value||'').replace(/[^0-9.]/g,'');
+async function gPicked(files,kind){
+  kind=kind||'gcash';const who=gName();if(!who){$('gmsg').style.color='var(--bad)';$('gmsg').textContent='Baristas only. Set up your phone on the Clock tab first.';return}
+  const amt=String($(kind==='remit'?'ramt':'gamt').value||'').replace(/[^0-9.]/g,'');
+  if(kind==='remit'&&!amt){$('gmsg').style.color='var(--bad)';$('gmsg').textContent='⚠️ Type the total you counted first, then take the photo.';return}
   $('gmsg').style.color='var(--soft)';$('gmsg').textContent='Getting photo ready…';
   const q=gLoad(GQ_KEY);
-  for(const f of files){try{const img=await gShrink(f,1600,0.72),th=await gShrink(f,120,0.6);q.push({uid:devId+'-'+Date.now()+'-'+Math.random().toString(36).slice(2,6),who,amt:files.length===1?amt:'',img:img.split(',')[1],th,t:new Date().toISOString()})}catch(e){$('gmsg').style.color='var(--bad)';$('gmsg').textContent='⚠️ That file is not a photo.'}}
-  gSave(GQ_KEY,q);$('gamt').value='';gDraw();gFlush();
+  for(const f of files){try{const img=await gShrink(f,1600,0.72),th=await gShrink(f,120,0.6);q.push({uid:devId+'-'+Date.now()+'-'+Math.random().toString(36).slice(2,6),who,kind,amt:files.length===1?amt:'',img:img.split(',')[1],th,t:new Date().toISOString()})}catch(e){$('gmsg').style.color='var(--bad)';$('gmsg').textContent='⚠️ That file is not a photo.'}}
+  gSave(GQ_KEY,q);$('gamt').value='';$('ramt').value='';gDraw();gFlush();
 }
 $('gcam').onclick=()=>$('gfcam').click();$('gpick').onclick=()=>$('gfpick').click();
-['gfcam','gfpick'].forEach(id=>$(id).addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)gPicked(fs)}));
-window.gRefresh=gRefresh;
+['gfcam','gfpick'].forEach(id=>$(id).addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)gPicked(fs,'gcash')}));
+$('rcam').onclick=()=>$('rfcam').click();$('rpick').onclick=()=>$('rfpick').click();
+['rfcam','rfpick'].forEach(id=>$(id).addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)gPicked(fs,'remit')}));
+window.gRefresh=gRefresh;gAccess();window.gAccess=gAccess;
 window.addEventListener('online',()=>gFlush());
 if(gLoad(GQ_KEY).length)setTimeout(gFlush,3000);
 }
