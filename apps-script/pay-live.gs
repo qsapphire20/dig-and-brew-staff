@@ -57,5 +57,12 @@ function payLive_(d) {
   var lastD = new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0).getDate(), mon = Object.keys(MON)[Number(today.slice(5, 7)) - 1];
   var tc = Number(today.slice(8, 10)) <= 15 ? mon + ' 1-15' : mon + ' 16-' + lastD;
   var cuts = [b2]; if (tc !== b2 && ss.getSheetByName('Staff Sched - ' + tc)) cuts.push(tc);
-  return { ok: true, cutoff: cut, hours: res.hours, ot: res.ot, pay: res.pay, rate: rate, shifts: res.shifts, final: fin, asof: res.asof, cuts: cuts };
+  // Owner rule (Dec 16): "final" ONLY after she marks the person Paid on the dashboard (row in 'Staff Paid', note has "cut-off <cut>").
+  var paid = false, sp = ss.getSheetByName('Staff Paid');
+  if (sp && sp.getLastRow() > 1) {
+    sp.getRange(2, 1, sp.getLastRow() - 1, 5).getDisplayValues().forEach(function (r) {
+      if (String(r[2]).trim() === who && String(r[4]).indexOf('cut-off ' + cut) >= 0) paid = true;
+    });
+  }
+  return { ok: true, cutoff: cut, hours: res.hours, ot: res.ot, pay: res.pay, rate: rate, shifts: res.shifts, final: paid, ended: fin, asof: res.asof, cuts: cuts };
 }
