@@ -1,0 +1,47 @@
+// My Pay from the sheet (Dec 16 2026). Owner: staff must see the SAME pay as the dashboard and the sheet.
+// Cut-off shown = Deductions!B2 (the cut-off Mir is paying). Pay/hours/OT = that "Staff Sched - <cut-off>" tab's
+// summary row ("Pay with OT"), shifts = that person's rows in the day blocks. Deductions still come from ded_.
+// doPost: if (d.action === 'pay') return json_(payLive_(d));
+function payLive_(d) {
+  var who = String((d && d.who) || '').trim();
+  if (!who) return { ok: false, error: 'no name' };
+  var ss = SpreadsheetApp.getActive();
+  var cut = String(ss.getSheetByName('Deductions').getRange('B2').getDisplayValue()).trim();
+  var sh = ss.getSheetByName('Staff Sched - ' + cut);
+  if (!sh) return { ok: false, error: 'no tab for ' + cut };
+  var v = sh.getDataRange().getDisplayValues();
+  var num = function (s) { var n = parseFloat(String(s == null ? '' : s).replace(/[₱,\s]/g, '')); return isNaN(n) ? 0 : n; };
+  var hr = -1, i, c;
+  for (i = 0; i < v.length; i++) if (String(v[i][1]).trim() === 'Total Time') { hr = i; break; }
+  if (hr < 0) return { ok: false, error: 'no summary' };
+  var payCol = -1, otCol = -1, rate = num(v[hr][3]) || 45.45;
+  for (c = 0; c < v[hr].length; c++) { var h = String(v[hr][c]).toLowerCase(); if (h.indexOf('pay with ot') === 0) payCol = c; if (h.indexOf('ot hrs') === 0) otCol = c; }
+  var row = -1;
+  for (i = hr + 1; i < v.length; i++) if (String(v[i][1]).trim() === who) { row = i; break; }
+  if (row < 0 || payCol < 0) return { ok: false, error: 'not on ' + cut };
+  var tfix = function (s) { s = String(s || '').trim(); if (/^0?\.\d+$/.test(s)) { var m = Math.round(parseFloat(s) * 1440), H = Math.floor(m / 60) % 24, M = m % 60; return ((H % 12) || 12) + ':' + ('0' + M).slice(-2) + (H >= 12 ? ' PM' : ' AM'); } return s; };
+  var dayRe = /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*\.?\s+([A-Z][a-z]{2})[a-z]*\.?\s+(\d{1,2})$/;
+  var cur = {}, shifts = [];
+  for (i = 0; i < hr; i++) {
+    for (c = 0; c + 1 < v[i].length; c += 6) {
+      var lab = String(v[i][c] || '').trim(), role = String(v[i][c + 1] || '').trim();
+      if (dayRe.test(lab)) { cur[c] = { date: lab, station: 'Bar' }; continue; }
+      var dd = cur[c]; if (!dd || !role) continue;
+      var R = role.toUpperCase();
+      if (R === 'KITCHEN') { dd.station = 'Kitchen'; continue; }
+      if (R === 'BAR') { dd.station = 'Bar'; continue; }
+      if (R === 'OFF') { cur[c] = null; continue; }
+      if (String(v[i][c + 2] || '').trim() !== who) continue;
+      var hrs = num(v[i][c + 5]);
+      shifts.push({ date: dd.date, station: dd.station, role: role, start: tfix(v[i][c + 3]), end: tfix(v[i][c + 4]), hrs: hrs, ot: /^OT/i.test(role) ? hrs : Math.round(Math.max(0, hrs - 8) * 100) / 100, tin: '' });
+    }
+  }
+  var MON = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11 };
+  var cm = /^([A-Z][a-z]{2}) (\d+)-(\d+)$/.exec(cut);
+  var today = Utilities.formatDate(new Date(), 'Asia/Manila', 'yyyy-MM-dd');
+  var y = Number(today.slice(0, 4)), endIso = '';
+  if (cm) { if (MON[cm[1]] > Number(today.slice(5, 7)) - 1) y -= 1; endIso = y + '-' + ('0' + (MON[cm[1]] + 1)).slice(-2) + '-' + ('0' + cm[3]).slice(-2); }
+  var fin = !!endIso && today > endIso;
+  var asof = fin ? (cm[1] + ' ' + cm[3]) : (cm ? cm[1] + ' ' + Math.max(Number(cm[2]), Math.min(Number(cm[3]), Number(today.slice(8, 10)) - 1)) : '');
+  return { ok: true, cutoff: cut, hours: num(v[row][2]), ot: otCol >= 0 ? num(v[row][otCol]) : 0, pay: Math.round(num(v[row][payCol])), rate: rate, shifts: shifts, final: fin, asof: asof };
+}
