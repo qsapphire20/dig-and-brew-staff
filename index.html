@@ -249,7 +249,7 @@ function show(d){
   const meta=document.createElement('div');meta.className='meta';meta.textContent=(d.station==='Kitchen'?'Kitchen':'Bar')+' · '+d.shifts.length+' shifts · '+d.cutoff;
   const tk=document.createElement('div');tk.className='take'+(d.take<0?' neg':'');tk.textContent=P(d.take);
   const fin=!!d.final;
-  const st=document.createElement('div');st.className='stat'+(fin?' final':'');st.textContent=fin?'✅ Final pay':'⏳ Cut-off still running';
+  const st=document.createElement('div');st.className='stat'+(fin?' final':'');st.textContent=fin?'✅ Final pay':(d.ended?'⏳ Waiting for payday':'⏳ Cut-off still running');
   const cm=String(d.cutoff).match(/(\d+)\D+(\d+)/),am=String(d.asof).match(/(\d+)/);
   const tot=cm?(+cm[2]-+cm[1]+1):15,done=fin?tot:Math.max(0,Math.min(tot,cm&&am?+am[1]-+cm[1]+1:0));
   const pg=document.createElement('div');pg.className='prog';pg.innerHTML='Day '+done+' of '+tot+' done<div class="bar"><i style="width:'+Math.round(done/tot*100)+'%"></i></div>';
@@ -285,7 +285,7 @@ async function withPay(d,cutoff){
     if(!r||!r.ok||!r.cutoff)return d;
     const n=Object.assign({},d);
     const day=x=>{const m=String(x.date).match(/(\d+)\s*$/);return m?+m[1]:0};
-    n.cuts=r.cuts||[r.cutoff];n.cutoff=r.cutoff;n.hours=r.hours;n.ot=r.ot;n.pay=r.pay;n.rate=r.rate||d.rate;n.final=!!r.final;n.asof=r.asof||d.asof;
+    n.cuts=r.cuts||[r.cutoff];n.cutoff=r.cutoff;n.hours=r.hours;n.ot=r.ot;n.pay=r.pay;n.rate=r.rate||d.rate;n.final=!!r.final;n.ended=!!r.ended;n.asof=r.asof||d.asof;
     n.shifts=(r.shifts||[]).slice().sort((a,b)=>day(a)-day(b));n.sheet=true;n.liveCount=0;
     const kh=n.shifts.filter(x=>x.station==='Kitchen').reduce((s,x)=>s+x.hrs,0),bh=n.shifts.filter(x=>x.station!=='Kitchen').reduce((s,x)=>s+x.hrs,0);if(n.shifts.length)n.station=kh>bh?'Kitchen':'Bar';
     if(r.cutoff!==d.cutoff){n.ded=[];n.pl=0;n.other=0}
