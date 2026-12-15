@@ -5,8 +5,9 @@
 function payLive_(d) {
   var who = String((d && d.who) || '').trim();
   if (!who) return { ok: false, error: 'no name' };
-  var ss = SpreadsheetApp.getActive();
-  var cut = String(ss.getSheetByName('Deductions').getRange('B2').getDisplayValue()).trim();
+  var ss = ss_();
+  var b2 = String(ss.getSheetByName('Deductions').getRange('B2').getDisplayValue()).trim();
+  var cut = String((d && d.cutoff) || b2).trim();
   var sh = ss.getSheetByName('Staff Sched - ' + cut);
   if (!sh) return { ok: false, error: 'no tab for ' + cut };
   var v = sh.getDataRange().getDisplayValues();
@@ -42,6 +43,19 @@ function payLive_(d) {
   var y = Number(today.slice(0, 4)), endIso = '';
   if (cm) { if (MON[cm[1]] > Number(today.slice(5, 7)) - 1) y -= 1; endIso = y + '-' + ('0' + (MON[cm[1]] + 1)).slice(-2) + '-' + ('0' + cm[3]).slice(-2); }
   var fin = !!endIso && today > endIso;
-  var asof = fin ? (cm[1] + ' ' + cm[3]) : (cm ? cm[1] + ' ' + Math.max(Number(cm[2]), Math.min(Number(cm[3]), Number(today.slice(8, 10)) - 1)) : '');
-  return { ok: true, cutoff: cut, hours: num(v[row][2]), ot: otCol >= 0 ? num(v[row][otCol]) : 0, pay: Math.round(num(v[row][payCol])), rate: rate, shifts: shifts, final: fin, asof: asof };
+  var dn = function (x) { var m = /(\d+)\s*$/.exec(String(x.date)); return m ? Number(m[1]) : 0; };
+  var res;
+  if (fin) {
+    res = { hours: num(v[row][2]), ot: otCol >= 0 ? num(v[row][otCol]) : 0, pay: Math.round(num(v[row][payCol])), shifts: shifts, asof: cm[1] + ' ' + cm[3] };
+  } else {
+    // still running: only finished days (before today, Manila), same rule as the old live My Pay
+    var td = Number(today.slice(8, 10)), fs = shifts.filter(function (x) { return dn(x) < td; });
+    var hs = 0, os = 0, ps = 0;
+    fs.forEach(function (x) { hs += x.hrs; os += x.ot; ps += (x.hrs - x.ot) * rate + x.ot * rate * 1.5; });
+    res = { hours: Math.round(hs * 100) / 100, ot: Math.round(os * 100) / 100, pay: Math.round(ps), shifts: fs, asof: cm ? cm[1] + ' ' + Math.max(Number(cm[2]) - 1, Math.min(Number(cm[3]), td - 1)) : '' };
+  }
+  var lastD = new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0).getDate(), mon = Object.keys(MON)[Number(today.slice(5, 7)) - 1];
+  var tc = Number(today.slice(8, 10)) <= 15 ? mon + ' 1-15' : mon + ' 16-' + lastD;
+  var cuts = [b2]; if (tc !== b2 && ss.getSheetByName('Staff Sched - ' + tc)) cuts.push(tc);
+  return { ok: true, cutoff: cut, hours: res.hours, ot: res.ot, pay: res.pay, rate: rate, shifts: res.shifts, final: fin, asof: res.asof, cuts: cuts };
 }
