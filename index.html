@@ -235,11 +235,16 @@ const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function tryOpen(code){
   const enc=new TextEncoder().encode(code);
   const base=await crypto.subtle.importKey('raw',enc,'PBKDF2',false,['deriveKey']);
-  try{return await Promise.any(BLOBS.map(async b=>{
+  const one=async(b,i)=>{
     const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(b.s),iterations:150000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
     const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(b.i)},key,b64(b.c));
+    try{localStorage.setItem('dnb-bi',String(i))}catch(e){}
     return JSON.parse(new TextDecoder().decode(pt));
-  }))}catch(e){return null}
+  };
+  // Speed: try the blob that opened last time first (1 key instead of all), then fall back to all.
+  let bi=-1;try{bi=parseInt(localStorage.getItem('dnb-bi'),10)}catch(e){}
+  if(bi>=0&&BLOBS[bi]){try{return await one(BLOBS[bi],bi)}catch(e){}}
+  try{return await Promise.any(BLOBS.map((b,i)=>one(b,i)))}catch(e){return null}
 }
 function row(a,b){const d=document.createElement('div');const x=document.createElement('span');x.textContent=a;const y=document.createElement('b');y.textContent=b;d.append(x,y);return d}
 function show(d){
@@ -360,15 +365,47 @@ function showV(vars,i){
   vars.forEach((v,k)=>{const b=document.createElement('button');b.type='button';b.textContent=v.cutoff+(v.final?' ✅':' ⏳');b.setAttribute('aria-pressed',String(k===i));b.style.cssText='border:0;border-radius:999px;padding:6px 12px;font:inherit;font-weight:700;cursor:pointer;background:'+(k===i?'var(--ink)':'var(--card)')+';color:'+(k===i?'var(--card)':'var(--ink)');b.onclick=()=>showV(vars,k);bar.append(b)});
   $('card').prepend(bar);
 }
+// Speed (Dec 16): last pay cards are saved on the phone and shown at once, then refreshed. pay + deductions run in parallel.
+const PC_KEY=n=>'dnb-pc-'+n;
+function pcGet(n){try{return JSON.parse(localStorage.getItem(PC_KEY(n))||'null')}catch(e){return null}}
+function pcSet(n,vars){try{localStorage.setItem(PC_KEY(n),JSON.stringify({t:Date.now(),vars}))}catch(e){}}
+async function fetchDed(name,cut){
+  try{const ac=new AbortController();const to=setTimeout(()=>ac.abort(),6000);
+    const r=await (await fetch(DED_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({action:'ded',who:name,cutoff:cut}),signal:ac.signal})).json();clearTimeout(to);
+    return r&&r.ok&&Array.isArray(r.ded)?r:null}catch(e){return null}
+}
+function applyDed(n,r){
+  if(!r)return n;const m=Object.assign({},n);m.ded=r.ded;
+  m.pl=r.ded.filter(x=>x.type==='PL').reduce((a,x)=>a+x.amount,0);
+  m.other=r.ded.filter(x=>x.type!=='PL').reduce((a,x)=>a+x.amount,0);
+  m.take=m.pay-m.pl-m.other;return m;
+}
+async function loadCut(d,cut){
+  const p=await withPay(d,cut);
+  if(!p.sheet)return p;
+  const r=await fetchDed(d.name,p.cutoff);
+  return applyDed(p,r);
+}
+function order(vars,first){return vars.slice().sort((a,b)=>(a.final===b.final?0:a.final?-1:1))}
 async function openPay(d){
-  const d1=await withPay(d).then(withDed);
-  if(d1!==d)show(d1);
-  if(d1.sheet&&d1.cuts&&d1.cuts.length>1){
-    const other=d1.cuts.find(c=>c!==d1.cutoff);
-    const d2=await withPay(d,other).then(withDed);
-    if(d2.sheet&&d2.cutoff===other){const vars=[d1,d2].sort((a,b)=>(a.final===b.final?0:a.final?-1:1));showV(vars,vars.indexOf(d1));return}
-  }
-  if(!d1.sheet)addLive(d1);
+  if(d.name==='Mir'){return}
+  const cache=pcGet(d.name);
+  if(cache&&cache.vars&&cache.vars.length){const v=cache.vars;showV(v,0)}  // instant: last known numbers
+  const known=cache&&cache.vars?cache.vars.map(v=>v.cutoff):[];
+  // first card (Deductions!B2 cut-off) and, if we already know it, the other cut-off in parallel
+  const jobs=[loadCut(d)];
+  const other=known.length>1?known.find(c=>c!==known[0]):null;
+  if(other)jobs.push(loadCut(d,other));
+  const res=await Promise.all(jobs);
+  let d1=res[0];
+  if(!d1.sheet){if(!cache)addLive(d1);else{const n=document.createElement('p');n.className='note';n.textContent='Showing last saved numbers (no signal). Not updated yet.';$('card').append(n)}return}
+  let vars=[d1];
+  let d2=res[1];
+  if(!d2&&d1.cuts&&d1.cuts.length>1){const o=d1.cuts.find(c=>c!==d1.cutoff);d2=await loadCut(d,o)}
+  if(d2&&d2.sheet&&d2.cutoff!==d1.cutoff&&d1.cuts.indexOf(d2.cutoff)>=0)vars=order([d1,d2]);
+  const i=vars.indexOf(d1);
+  showV(vars,i);
+  pcSet(d.name,vars);
 }
 let ownerView=false;
 $('f').addEventListener('submit',async e=>{
