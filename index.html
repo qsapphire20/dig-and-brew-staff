@@ -101,9 +101,11 @@ details summary{cursor:pointer;font-weight:800;color:var(--soft);min-height:44px
 .notifbox{margin-top:10px;padding:10px 12px;border-radius:16px;border:2px solid var(--line);text-align:center}
 .notifhead{font-weight:800;font-size:13px;margin-bottom:2px}
 .notifhelp{font-size:12px;line-height:1.35;white-space:pre-line}
-.tabs{border-radius:24px}
-.tabs button{padding:4px 2px;font-size:13px;line-height:1.25;border-radius:18px}
-.tabs i{display:block;font-style:normal;font-size:17px}
+.tabs button{padding:0 6px;font-size:15px}
+.tabs i{font-style:normal;margin-right:4px}
+.tabs.five{border-radius:24px}
+.tabs.five button{padding:4px 2px;font-size:13px;line-height:1.25;border-radius:18px}
+.tabs.five i{display:block;margin:0;font-size:17px}
 .rin{letter-spacing:0;text-transform:none;text-align:left;font-size:18px;width:100%}
 .rq{display:flex;flex-wrap:wrap;gap:8px}
 .rq button{min-height:42px;padding:0 14px;font-size:15px;background:var(--bg);color:var(--ink);border:2px solid var(--line)}
@@ -664,9 +666,13 @@ window.gRefresh=gRefresh;gAccess();window.gAccess=gAccess;
 const RS_KEY='dnb-restock';
 let rsData=null,rsBusy=false;
 try{rsData=JSON.parse(lsGet(RS_KEY)||'null')}catch(e){}
-function rsAllowed(){return !!me}
+// Owner is still testing: only Mir, or a phone that opened the #restock-test link, sees the tab. Set to true to show all staff.
+const RS_LIVE=false,RS_TEST='dnb-rs-test';
+if(location.hash==='#restock-test'){lsSet(RS_TEST,'1');try{history.replaceState(null,'',location.pathname)}catch(e){}setTimeout(()=>tab('r'))}
+function rsWho(){return me||(lsGet(RS_TEST)?'Mir':null)}
+function rsAllowed(){return RS_LIVE?!!me:me==='Mir'||!!lsGet(RS_TEST)}
 window.rsAllowed=rsAllowed;
-function rsAccess(){const ok=rsAllowed();$('tRestock').hidden=!ok;if(!ok&&$('restock').style.display!=='none')tab('c')}
+function rsAccess(){const ok=rsAllowed();$('tRestock').hidden=!ok;$('tRestock').parentNode.classList.toggle('five',ok);if(!ok&&$('restock').style.display!=='none')tab('c')}
 window.rsAccess=rsAccess;
 async function rsCall(o){
   const ac=new AbortController(),to=setTimeout(()=>ac.abort(),25000);
@@ -685,7 +691,7 @@ function rsRow(x,line,btn){
 function rsDraw(){
   const all=(rsData&&rsData.items)||[],need=all.filter(x=>x.status==='Needed'),way=all.filter(x=>x.status==='Ordered');
   const empty=document.createElement('p');empty.className='note';empty.textContent=rsData?'Nothing waiting. All good! 🌿':'Loading…';
-  $('rsneed').replaceChildren(...(need.length?need.map(x=>rsRow(x,'Added by '+x.who+', '+x.when,x.who===me?['Remove',b=>rsAct('restockRemove',x,b),true]:null)):[empty]));
+  $('rsneed').replaceChildren(...(need.length?need.map(x=>rsRow(x,'Added by '+x.who+', '+x.when,x.who===rsWho()?['Remove',b=>rsAct('restockRemove',x,b),true]:null)):[empty]));
   $('rswayBox').hidden=!way.length;
   $('rsway').replaceChildren(...way.map(x=>rsRow(x,'Ordered '+x.ordered,['It arrived',b=>rsAct('restockArrived',x,b)])));
   const known=(rsData&&rsData.known)||[];$('rsqBox').hidden=!known.length;
@@ -696,16 +702,16 @@ async function rsAdd(item,sure){
   item=String(item||'').trim();if(!item||rsBusy)return;
   rsBusy=true;$('rsgo').disabled=true;rsSay('Adding '+item+'…');
   try{
-    const r=await rsCall({action:'restockAdd',who:me,item,sure:!!sure});
+    const r=await rsCall({action:'restockAdd',who:rsWho(),item,sure:!!sure});
     if(r.ok){$('rsin').value='';rsSay('✓ '+r.item+' is on the list. Mir will see it.','ok')}
-    else if(r.why==='dup')rsSay('✋ '+r.match.item+' is already on the list. '+(r.match.who===me?'You':r.match.who)+' added it '+r.match.when+'. No need to add again.','bad');
+    else if(r.why==='dup')rsSay('✋ '+r.match.item+' is already on the list. '+(r.match.who===rsWho()?'You':r.match.who)+' added it '+r.match.when+'. No need to add again.','bad');
     else if(r.why==='similar')rsSay('"'+r.match.item+'" is already on the list. Is it the same as "'+item+'"?','',[['Yes, same',()=>{$('rsin').value='';rsSay('')},true],['No, add mine',()=>rsAdd(item,true)]]);
     else if(r.why==='way')rsSay('🚚 '+r.match.item+' is already ordered and on the way. Need more?','',[['No need',()=>{$('rsin').value='';rsSay('')},true],['Yes, add it',()=>rsAdd(item,true)]]);
     else rsSay(r.error||'Not added. Try again.','bad');
   }catch(e){rsSay('No internet. Not added. Try again.','bad')}
   rsBusy=false;$('rsgo').disabled=false;
 }
-async function rsAct(action,x,b){b.disabled=true;try{const r=await rsCall({action,who:me,id:x.id});if(!r.ok)rsSay(r.error||'Try again.','bad')}catch(e){rsSay('No internet. Try again.','bad')}b.disabled=false}
+async function rsAct(action,x,b){b.disabled=true;try{const r=await rsCall({action,who:rsWho(),id:x.id});if(!r.ok)rsSay(r.error||'Try again.','bad')}catch(e){rsSay('No internet. Try again.','bad')}b.disabled=false}
 $('rsf').onsubmit=e=>{e.preventDefault();rsAdd($('rsin').value)};
 rsAccess();
 window.addEventListener('online',()=>gFlush());

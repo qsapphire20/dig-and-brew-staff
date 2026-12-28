@@ -2,7 +2,8 @@
 // 1) In doPost, right after the line that does `d = JSON.parse(...)`, add:
 //      if (d && /^restock/.test(d.action || '')) return json_(restock_(d));
 // 2) Deploy > Manage deployments > pencil > New version (same web app URL as DED_URL).
-// Marking an item Ordered needs the owner key: set Script Property RESTOCK_KEY.
+// The first phone that opens the owner's D&B Restock app becomes the owner phone (restockPair).
+// New phone or reinstalled app? Run resetRestockOwner once, then open the app.
 
 // ===== Restock list (staff app "Restock" tab, owner's D&B Restock phone app) =====
 function restockSheet_() {
@@ -57,10 +58,22 @@ function restockAnswer_(sh, extra) {
 }
 function restock_(d) {
   var sh = restockSheet_();
+  var props = PropertiesService.getScriptProperties();
+  if (d.action === 'restockPair') {
+    if (!/^[0-9a-f]{32}$/.test(String(d.key || ''))) return { ok: false, error: 'Bad key.' };
+    var pairLock = LockService.getScriptLock();
+    pairLock.waitLock(20000);
+    try {
+      if (!props.getProperty('RESTOCK_KEY')) props.setProperty('RESTOCK_KEY', d.key);
+      return props.getProperty('RESTOCK_KEY') === d.key ? restockAnswer_(sh, {}) : { ok: false, error: 'Another phone is the owner phone.' };
+    } finally { pairLock.releaseLock(); }
+  }
+  var key = props.getProperty('RESTOCK_KEY'), owner = !!key && d.key === key;
   if (d.action === 'restockList') return restockAnswer_(sh, {});
   var STAFF = ['Bins', 'Bam', 'Gee', 'Pia', 'M Jean', 'Shella', 'Jearon', 'Lean', 'Mir'];
   var who = String(d.who || '').trim();
-  if (d.action !== 'restockOrdered' && STAFF.indexOf(who) < 0) return { ok: false, error: 'Set up your phone on the Clock tab first.' };
+  if (owner) who = 'Mir';
+  else if (STAFF.indexOf(who) < 0) return { ok: false, error: 'Set up your phone on the Clock tab first.' };
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -86,7 +99,7 @@ function restock_(d) {
     var x = rows.filter(function (r) { return r.id === String(d.id); })[0];
     if (!x) return restockAnswer_(sh, { ok: false, error: 'That item is gone. List updated.' });
     if (d.action === 'restockRemove') {
-      if (x.status !== 'Needed' || x.who !== who) return restockAnswer_(sh, { ok: false, error: 'Only the one who added it can remove it, before it is ordered.' });
+      if (x.status !== 'Needed' || (x.who !== who && !owner)) return restockAnswer_(sh, { ok: false, error: 'Only the one who added it can remove it, before it is ordered.' });
       sh.getRange(x.row, 3).setValue('Removed');
       sh.getRange(x.row, 7, 1, 2).setValues([[now, who]]);
     } else if (d.action === 'restockArrived') {
@@ -94,8 +107,7 @@ function restock_(d) {
       sh.getRange(x.row, 3).setValue('Arrived');
       sh.getRange(x.row, 7, 1, 2).setValues([[now, who]]);
     } else if (d.action === 'restockOrdered') {
-      var key = PropertiesService.getScriptProperties().getProperty('RESTOCK_KEY');
-      if (!key || d.key !== key) return { ok: false, error: 'Owner only.' };
+      if (!owner) return { ok: false, error: 'Owner only.' };
       if (x.status !== 'Needed') return restockAnswer_(sh, { ok: false, error: 'Already ordered or removed.' });
       sh.getRange(x.row, 3).setValue('Ordered');
       sh.getRange(x.row, 6).setValue(now);
@@ -103,3 +115,4 @@ function restock_(d) {
     return restockAnswer_(sh, {});
   } finally { lock.releaseLock(); }
 }
+function resetRestockOwner() { PropertiesService.getScriptProperties().deleteProperty('RESTOCK_KEY'); Logger.log('Open the D&B Restock app now to pair it.'); }
