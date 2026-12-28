@@ -37,7 +37,7 @@ function restockRows_(sh) {
   }).filter(function (x) { return x.id && x.item; });
 }
 function restockWhen_(stamp) {
-  var m = /^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)/.exec(stamp);
+  var m = /^(\d{4})-(\d\d)-(\d\d) (\d\d?):(\d\d)/.exec(stamp);
   if (!m) return stamp;
   var h = +m[4];
   return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m[2] - 1] + ' ' + (+m[3]) + ', ' + (h % 12 || 12) + ':' + m[5] + (h < 12 ? ' AM' : ' PM');
@@ -93,7 +93,8 @@ function restock_(d) {
         hit = pick(rows.filter(function (x) { return x.status === 'Ordered'; }), restockSame_);
         if (hit) return restockAnswer_(sh, { ok: false, why: 'way', match: restockView_(hit) });
       }
-      sh.appendRow(['R' + Utilities.getUuid().slice(0, 8), item, 'Needed', who, now, '', '', '']);
+      // Plain text cells, so Sheets doesn't turn times or names like "3-4" into dates.
+      sh.getRange(sh.getLastRow() + 1, 1, 1, 8).setNumberFormat('@').setValues([['R' + Utilities.getUuid().slice(0, 8), item, 'Needed', who, now, '', '', '']]);
       return restockAnswer_(sh, { item: item });
     }
     var x = rows.filter(function (r) { return r.id === String(d.id); })[0];
@@ -101,16 +102,16 @@ function restock_(d) {
     if (d.action === 'restockRemove') {
       if (x.status !== 'Needed' || (x.who !== who && !owner)) return restockAnswer_(sh, { ok: false, error: 'Only the one who added it can remove it, before it is ordered.' });
       sh.getRange(x.row, 3).setValue('Removed');
-      sh.getRange(x.row, 7, 1, 2).setValues([[now, who]]);
+      sh.getRange(x.row, 7, 1, 2).setNumberFormat('@').setValues([[now, who]]);
     } else if (d.action === 'restockArrived') {
       if (x.status !== 'Ordered') return restockAnswer_(sh, { ok: false, error: 'This item is not ordered yet.' });
       sh.getRange(x.row, 3).setValue('Arrived');
-      sh.getRange(x.row, 7, 1, 2).setValues([[now, who]]);
+      sh.getRange(x.row, 7, 1, 2).setNumberFormat('@').setValues([[now, who]]);
     } else if (d.action === 'restockOrdered') {
       if (!owner) return { ok: false, error: 'Owner only.' };
       if (x.status !== 'Needed') return restockAnswer_(sh, { ok: false, error: 'Already ordered or removed.' });
       sh.getRange(x.row, 3).setValue('Ordered');
-      sh.getRange(x.row, 6).setValue(now);
+      sh.getRange(x.row, 6).setNumberFormat('@').setValue(now);
     } else return { ok: false, error: 'Unknown action.' };
     return restockAnswer_(sh, {});
   } finally { lock.releaseLock(); }
