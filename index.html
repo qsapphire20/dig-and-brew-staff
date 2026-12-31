@@ -284,16 +284,17 @@ function show(d){
   const meta=document.createElement('div');meta.className='meta';meta.textContent=(d.station==='Kitchen'?'Kitchen':'Bar')+' · '+d.shifts.length+' shifts · '+d.cutoff;
   const tk=document.createElement('div');tk.className='take'+(d.take<0?' neg':'');tk.textContent=P(d.take);
   const fin=!!d.final;
-  const st=document.createElement('div');st.className='stat'+(fin?' final':'');st.textContent=fin?'✅ Final pay':(d.ended?'⏳ Waiting for payday':'⏳ Cut-off still running');
+  const rv=!fin&&!!d.review; // Mir asked staff to check the whole cut-off before payday
+  const st=document.createElement('div');st.className='stat'+(fin?' final':'');st.textContent=fin?'✅ Final pay':rv?'📝 Final pay for review':(d.ended?'⏳ Waiting for payday':'⏳ Cut-off still running');
   const cm=String(d.cutoff).match(/(\d+)\D+(\d+)/),am=String(d.asof).match(/(\d+)/);
   const tot=cm?(+cm[2]-+cm[1]+1):15,done=fin?tot:Math.max(0,Math.min(tot,cm&&am?+am[1]-+cm[1]+1:0));
   const pg=document.createElement('div');pg.className='prog';pg.innerHTML='Day '+done+' of '+tot+' done<div class="bar"><i style="width:'+Math.round(done/tot*100)+'%"></i></div>';
-  const tl=document.createElement('div');tl.className='tl';tl.textContent=fin?'Final take-home 🎉':'Take-home so far (not final)';
-  const tl2=document.createElement('div');tl2.className='tl';tl2.style.fontWeight='600';tl2.style.fontSize='12px';tl2.textContent=fin?'This is your pay for '+d.cutoff+'.':'Updated up to '+d.asof+' · Final pay on payday';
+  const tl=document.createElement('div');tl.className='tl';tl.textContent=fin?'Final take-home 🎉':rv?'Take-home (for review)':'Take-home so far (not final)';
+  const tl2=document.createElement('div');tl2.className='tl';tl2.style.fontWeight='600';tl2.style.fontSize='12px';tl2.textContent=fin?'This is your pay for '+d.cutoff+'.':rv?'All shifts up to '+d.asof+' are counted, even if not finished yet. Something wrong? Tell Mir.':'Updated up to '+d.asof+' · Final pay on payday';
   let sk=0;for(const x of [...d.shifts].reverse()){if(x.tin===''||x.note)continue;if(x.tin==='none'||x.late>5)break;sk++}
   const skEl=document.createElement('div');skEl.className='streak';skEl.textContent=sk>=2?'🔥 '+sk+' on-time shifts in a row!':sk===1?'🔥 On time last shift! Keep it going':'🔥 Start a streak: be on time next shift!';
   const rows=document.createElement('div');rows.className='rows';
-  rows.append(row('Hours',String(d.hours)),row('OT hours (paid 1.5x)',String(d.ot)),row('Pay so far',P(d.pay)),row('PL',d.pl?'-'+P(d.pl):'₱0'),row('Advances & loans',d.other?'-'+P(d.other):'₱0'));
+  rows.append(row('Hours',String(d.hours)),row('OT hours (paid 1.5x)',String(d.ot)),row(fin||rv?'Pay (with OT)':'Pay so far',P(d.pay)),row('PL',d.pl?'-'+P(d.pl):'₱0'),row('Advances & loans',d.other?'-'+P(d.other):'₱0'));
   card.append(pic,nm,meta,st,pg,tk,tl,tl2,skEl,rows);
   const ded=$('ded');ded.replaceChildren();
   if(!d.ded.length){const p=document.createElement('p');p.className='note';p.textContent='No deductions. Yay!';ded.append(p)}
@@ -301,7 +302,7 @@ function show(d){
   const sh=$('shifts');sh.replaceChildren();
   $('shSum').textContent='My shifts ('+d.shifts.length+')';
   [...d.shifts].reverse().forEach(x=>{const it=document.createElement('div');it.className='item';const l=document.createElement('div');l.textContent=x.date;const s=document.createElement('small');s.textContent=x.station+' · '+x.start+' – '+x.end;l.append(s);if(x.tin||x.tout){const c=document.createElement('small');c.textContent=(x.tin==='none'?'No clock-in':x.tin?'In '+x.tin:'')+(x.tout?(x.tin?' · ':'')+'Out '+x.tout:'');if(x.tin&&x.tin!=='none'&&x.late!=null){const t=document.createElement('span');if(x.late>5){t.className='tag ot';t.textContent=x.late+' min late'}else{t.className='tag';t.textContent='on time ✓'}c.append(' ',t)}l.append(c)}const r=document.createElement('b');r.textContent=x.hrs+' hrs';if(x.ot){const o=document.createElement('span');o.className='tag ot';o.textContent='+'+x.ot+' OT';r.prepend(o)}it.append(l,r);sh.append(it)});
-  $('asof').textContent='Updated up to '+d.asof+(d.liveCount?' + '+d.liveCount+' live shift'+(d.liveCount>1?'s':'')+' from the QR clock':'')+' (finished shifts only). Updates every morning. Clock-in times: Jibble until Nov 28, the app from Nov 29. Rate ₱'+d.rate+'/hr, OT (over 8 hrs in a shift) 1.5x. Final pay is on payday after the cut-off.'+(d.take<0?' Your deductions are for the whole cut-off, so this goes up as you finish more shifts.':'');
+  $('asof').textContent=rv?'For review: all shifts up to '+d.asof+' are counted, even if not finished yet. If the real hours, PLs or advances change, this changes too. Rate ₱'+d.rate+'/hr, OT (over 8 hrs in a day) 1.5x.':'Updated up to '+d.asof+(d.liveCount?' + '+d.liveCount+' live shift'+(d.liveCount>1?'s':'')+' from the QR clock':'')+' (finished shifts only). Updates every morning. Clock-in times: Jibble until Nov 28, the app from Nov 29. Rate ₱'+d.rate+'/hr, OT (over 8 hrs in a shift) 1.5x. Final pay is on payday after the cut-off.'+(d.take<0?' Your deductions are for the whole cut-off, so this goes up as you finish more shifts.':'');
   window.dnbWho=d.name;if(window.dnbBell)window.dnbBell();
   $('login').hidden=true;$('me').hidden=false;if(COLORS[d.name]){hi=d.name;drawSched()}
 }
@@ -320,7 +321,7 @@ async function withPay(d,cutoff){
     if(!r||!r.ok||!r.cutoff)return d;
     const n=Object.assign({},d);
     const day=x=>{const m=String(x.date).match(/(\d+)\s*$/);return m?+m[1]:0};
-    n.cuts=r.cuts||[r.cutoff];n.cutoff=r.cutoff;n.hours=r.hours;n.ot=r.ot;n.pay=r.pay;n.rate=r.rate||d.rate;n.final=!!r.final;n.ended=!!r.ended;n.asof=r.asof||d.asof;
+    n.cuts=r.cuts||[r.cutoff];n.cutoff=r.cutoff;n.hours=r.hours;n.ot=r.ot;n.pay=r.pay;n.rate=r.rate||d.rate;n.final=!!r.final;n.ended=!!r.ended;n.review=!!r.review;n.asof=r.asof||d.asof;
     n.shifts=(r.shifts||[]).slice().sort((a,b)=>day(a)-day(b));n.sheet=true;n.liveCount=0;
     const kh=n.shifts.filter(x=>x.station==='Kitchen').reduce((s,x)=>s+x.hrs,0),bh=n.shifts.filter(x=>x.station!=='Kitchen').reduce((s,x)=>s+x.hrs,0);if(n.shifts.length)n.station=kh>bh?'Kitchen':'Bar';
     if(r.cutoff!==d.cutoff){n.ded=[];n.pl=0;n.other=0}
