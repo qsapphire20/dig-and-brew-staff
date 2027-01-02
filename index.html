@@ -484,7 +484,9 @@ const lsSet=(k,v)=>{try{if(v==null)localStorage.removeItem(k);else localStorage.
 let devId=lsGet(DEV_KEY);if(!devId){devId='D'+Math.random().toString(36).slice(2,8).toUpperCase();lsSet(DEV_KEY,devId)}
 // Live schedule straight from Mir's sheet, so edits show up without a rebuild. Falls back to the built-in copy.
 const SCHED_KEY='dnb-sched';
-function useSched(o){if(!o||!Array.isArray(o.days)||!o.days.length)return false;SCHED.range=o.range||SCHED.range;SCHED.days=o.days;drawSched();return true}
+// A very busy day can use two blocks in the sheet (same date): show it as one day.
+function mergeDays(days){const out=[];days.forEach(d=>{const p=out.find(x=>x.date===d.date);if(p)p.slots=p.slots.concat(d.slots||[]);else out.push({...d,slots:(d.slots||[]).slice()})});return out}
+function useSched(o){if(!o||!Array.isArray(o.days)||!o.days.length)return false;SCHED.range=o.range||SCHED.range;SCHED.days=mergeDays(o.days);drawSched();return true}
 try{useSched(JSON.parse(lsGet(SCHED_KEY)||'null'))}catch(e){}
 async function loadSched(){
   try{
